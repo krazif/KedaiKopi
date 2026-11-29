@@ -31,6 +31,7 @@ function openGenerateSceneModal() {
   const tokSel = document.getElementById('genSceneTokens');
   if (tokSel) tokSel.value = (typeof rpImageTokenCap !== 'undefined' && rpImageTokenCap) ? rpImageTokenCap : '512';
   doAutogenPrompt();  // prefill with a full MOSS caption (old concat is gone)
+  galleryShowAll = false;   // reopening: back to the this-session default
   loadImageGallery();
 }
 
@@ -178,13 +179,22 @@ let galleryImages = [];
 let galleryPage = 0;
 const GALLERY_PAGE_SIZE = 50;
 
+let galleryShowAll = false;   // "Show all" toggle — defaults to this-session scope
+
+function toggleGalleryScope() {
+  galleryShowAll = !galleryShowAll;
+  loadImageGallery();
+}
+
 async function loadImageGallery() {
   const container = document.getElementById('genSceneGallery');
   if (!container) return;
   container.innerHTML = '<div style="text-align:center;color:var(--text-dim);font-size:12px;padding:20px">Loading...</div>';
   try {
-    // gallery scoping: a session is open → only its images; none → all
-    const scoped = (typeof rpActiveSessionId !== 'undefined' && rpActiveSessionId) ? '?session_id=' + rpActiveSessionId : '';
+    // gallery scoping: a session is open → only its images (unless
+    // "Show all" is on); none selected → everything
+    const inSession = (typeof rpActiveSessionId !== 'undefined' && rpActiveSessionId);
+    const scoped = (inSession && !galleryShowAll) ? '?session_id=' + rpActiveSessionId : '';
     const resp = await fetch('/api/images' + scoped);
     const data = await resp.json();
     galleryImages = data.images || [];
@@ -211,8 +221,16 @@ function renderImageGallery() {
   if (galleryPage >= totalPages) galleryPage = totalPages - 1;
   if (galleryPage < 0) galleryPage = 0;
 
-  const scope = (typeof rpActiveSessionId !== 'undefined' && rpActiveSessionId) ? 'this session' : 'all sessions';
+  const inSession = (typeof rpActiveSessionId !== 'undefined' && rpActiveSessionId);
+  const scoped = inSession && !galleryShowAll;
+  const scope = scoped ? 'this session' : 'all sessions';
   if (countEl) countEl.textContent = `${galleryImages.length} image${galleryImages.length > 1 ? 's' : ''} · ${scope}`;
+  const scopeBtn = document.getElementById('genSceneGalleryScopeBtn');
+  if (scopeBtn) {
+    // nothing to toggle without a session — hide it there
+    scopeBtn.style.display = inSession ? '' : 'none';
+    scopeBtn.textContent = galleryShowAll ? 'This session' : 'Show all';
+  }
 
   // Slice current page
   const startIdx = galleryPage * GALLERY_PAGE_SIZE;
