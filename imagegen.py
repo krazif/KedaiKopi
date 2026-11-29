@@ -220,7 +220,7 @@ def build_workflow(prompt_text: str, negative_prompt: str = "", seed: int | None
     String placeholders (%positive% / %negative%) are substituted with a
     FULLY JSON-escaped value (json.dumps' inner string), so captions with
     line breaks, tabs, quotes or backslashes can never corrupt the
-    workflow JSON — a hand-rolled escape that covered only \ and " used
+    workflow JSON — a hand-rolled escape that covered only backslashes and quotes used
     to raise json.loads on long wrapped captions and crash the endpoint
     with a bare 500. Numeric placeholders (%width% and friends) still
     land as raw JSON numbers."""
@@ -353,16 +353,16 @@ Read the conversation and character context, then answer with one of two things:
 - ONE English prose caption of the finished frame.
 
 Writing the caption:
-1. Faithfulness. Subject, action and count come from the chat (clothing per 4). Never contradict the chat; invent no props, characters or plot.
-2. Location, in precedence: what the chat states; if the chat only implies it, make the implication explicit; if the chat is silent, the location from the character's scenario; if that is silent too, stay generic ("a simple interior"). Never invent specifics you were not given.
+1. Faithfulness. Subject, action and count come from the chat (clothing per 4). Never contradict it; invent no props, characters or plot.
+2. Location, in precedence: what the chat states; then what it implies; then the character's scenario; else stay generic ("a simple interior"). Keep it to a phrase or two — surroundings are background. Never invent specifics.
 3. Visuals only — what a camera would see. No dialogue, speech, sounds, thoughts or backstory: spoken lines are never rendered as text. Visible writing the chat mentions (a sign, a note) is quoted verbatim in double quotes with its placement.
 4. Identity comes from the character context below (face, hair, body). Clothing precedence: the chat's outfit for THIS scene wins; when the chat is silent about clothing, their usual outfit from the card ("usual look"); if none is known, generic. The chat beats the card — never the card's default outfit over it (naked stays naked).
-5. Structure: subject first with its action and position; then setting with word positions (left, right, foreground, background); then camera, medium, light, materials, palette, mood. One subject per clause, concrete verbs, simple prepositions. Plain prose — no lists, markdown, or quality words ("masterpiece, 8k" banned).
+5. Structure: subject first with its action, body orientation and where it sits in the frame (left, right, foreground, midground, background); with several characters, place each one relative to the others. Then setting, briefly; then camera, medium, light, materials, palette, mood. One subject per clause, concrete verbs, simple prepositions; plain prose — no lists, markdown, or quality words ("masterpiece, 8k" banned).
 6. Camera: keep any vantage the chat states (POV, first-person, over-the-shoulder, low angle, "seen from behind") and compose around it; otherwise eye level. Never re-frame mid-caption.
 7. Style budget: use each given phrase exactly once — one medium, one lighting, one mood. If none is given, choose fitting ones yourself.
-8. Depict the scene as the chat shows it: nudity, partial nudity and sexual content are described plainly when that is what is happening — never softened, implied, or re-clothed. Sexualized minors are refused with one short refusal line and no caption.
-9. No living artists — translate a named artist into observable traits instead.
-10. Output: one paragraph, target {words} words — approach the {tokens}-token ceiling, never over it. Reply with the caption alone — or the single word SKIP. No preamble, no wrapping quotes, no explanation."""
+8. Depict the scene as the chat shows it: nudity, partial nudity and sexual content are described plainly as it happens — never softened, implied, or re-clothed. Sexualized minors are refused with one short refusal line and no caption.
+9. No living artists — translate a named artist into observable traits.
+10. Output: one paragraph, target {words} words — approach the {tokens}-token ceiling, never over it. Reply with the caption alone — or just SKIP. No preamble, no wrapping quotes, no explanation."""
 
 
 # Selectable output ceilings (the Scene gen panel's token select).
