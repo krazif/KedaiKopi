@@ -32,6 +32,7 @@ function openGenerateSceneModal() {
   if (tokSel) tokSel.value = (typeof rpImageTokenCap !== 'undefined' && rpImageTokenCap) ? rpImageTokenCap : '512';
   doAutogenPrompt();  // prefill with a full MOSS caption (old concat is gone)
   loadWorkflowChoices();
+  loadFaceModelChoices();
   galleryShowAll = false;   // reopening: back to the this-session default
   loadImageGallery();
 }
@@ -54,6 +55,28 @@ async function loadWorkflowChoices() {
     if ([...sel.options].some(o => o.value === keep)) sel.value = keep;
   } catch (e) {
     // keep whatever is there — Default at minimum
+  }
+}
+
+async function loadFaceModelChoices() {
+  // live from ComfyUI via the combo proxy — folder-backed list, always current
+  const sel = document.getElementById('genSceneFace');
+  if (!sel) return;
+  const keep = sel.value;
+  try {
+    const res = await fetch('/api/imagegen/combo?class=ReActorLoadFaceModel&field=face_model');
+    const data = await res.json();
+    const values = (data && data.success && data.values) || [];
+    sel.innerHTML = '<option value="">⚙ Workflow default</option>';
+    values.forEach(v => {
+      const o = document.createElement('option');
+      o.value = v;
+      o.textContent = v;
+      sel.appendChild(o);
+    });
+    if ([...sel.options].some(o => o.value === keep)) sel.value = keep;
+  } catch (e) {
+    // ComfyUI unreachable — leave the single default option
   }
 }
 
@@ -404,7 +427,7 @@ async function doGenerateScene() {
   statusEl.textContent = '⏳ Calling ComfyUI...';
 
   try {
-    const body = { prompt: promptText, negative_prompt: negativeText, session_id: rpActiveSessionId || null, workflow_name: (document.getElementById('genSceneWorkflow') || {}).value || null, ...getGenSceneSeedPayload(), ...getGenSceneDimensions() };
+    const body = { prompt: promptText, negative_prompt: negativeText, session_id: rpActiveSessionId || null, workflow_name: (document.getElementById('genSceneWorkflow') || {}).value || null, face_model: (document.getElementById('genSceneFace') || {}).value || null, ...getGenSceneSeedPayload(), ...getGenSceneDimensions() };
     const r = await fetch('/api/generate-image', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -475,7 +498,7 @@ async function doRegenerateScene() {
   statusEl.textContent = '⏳ Calling ComfyUI...';
 
   try {
-    const body = { prompt: promptText, negative_prompt: negativeText, session_id: rpActiveSessionId || null, workflow_name: (document.getElementById('genSceneWorkflow') || {}).value || null, ...getGenSceneSeedPayload(), ...getGenSceneDimensions() };
+    const body = { prompt: promptText, negative_prompt: negativeText, session_id: rpActiveSessionId || null, workflow_name: (document.getElementById('genSceneWorkflow') || {}).value || null, face_model: (document.getElementById('genSceneFace') || {}).value || null, ...getGenSceneSeedPayload(), ...getGenSceneDimensions() };
     const r = await fetch('/api/generate-image', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

@@ -96,5 +96,72 @@ class TestBuildWorkflowPreset(unittest.TestCase):
         self.assertEqual(wf["6"]["inputs"]["text"], "hello")
 
 
+class TestComboValues(unittest.TestCase):
+    """A ComfyUI combobox is a one-item array inside the input spec
+    (GET /object_info) — pull its values out."""
+
+    INFO = {"ReActorLoadFaceModel": {"input": {
+        "required": {"face_model": [["none", "A.safetensors", "B.safetensors"]],
+                     "seed": ["INT", {"default": 0}]},
+        "optional": {"extra": [["x", "y"]]},
+    }}}
+
+    def test_combo_from_required(self):
+        self.assertEqual(
+            imagegen.combo_values(self.INFO, "ReActorLoadFaceModel", "face_model"),
+            ["none", "A.safetensors", "B.safetensors"])
+
+    def test_combo_from_optional(self):
+        self.assertEqual(
+            imagegen.combo_values(self.INFO, "ReActorLoadFaceModel", "extra"), ["x", "y"])
+
+    def test_typed_field_is_not_a_combo(self):
+        self.assertEqual(imagegen.combo_values(self.INFO, "ReActorLoadFaceModel", "seed"), [])
+
+    def test_missing_field_or_class_is_empty(self):
+        self.assertEqual(imagegen.combo_values(self.INFO, "ReActorLoadFaceModel", "ghost"), [])
+        self.assertEqual(imagegen.combo_values(self.INFO, "Ghost", "face_model"), [])
+
+
+class TestFaceModelInjection(unittest.TestCase):
+    """The picker's face model drives the ReActor face loader in the
+    workflow (node class ReActorLoadFaceModel) — no preset editing."""
+
+    LOADER = {"9": {"class_type": "ReActorLoadFaceModel",
+                    "inputs": {"face_model": "SyaAI06.safetensors"}},
+              "6": {"class_type": "CLIPTextEncode", "inputs": {"text": "%positive%"}}}
+
+    def build(self, template, face_model=None):
+        real = imagegen.db.IMAGEGEN_WORKFLOW
+        imagegen.db.IMAGEGEN_WORKFLOW = template
+        try:
+            return imagegen.build_workflow("hello", "", face_model=face_model)
+        finally:
+            imagegen.db.IMAGEGEN_WORKFLOW = real
+
+    def test_picker_value_overrides_the_loader_node(self):
+        wf = self.build(dict(self.LOADER), face_model="B.safetensors")
+        self.assertEqual(wf["9"]["inputs"]["face_model"], "B.safetensors")
+
+    def test_default_leaves_the_loader_alone(self):
+        wf = self.build(dict(self.LOADER))
+        self.assertEqual(wf["9"]["inputs"]["face_model"], "SyaAI06.safetensors")
+
+    def test_other_classes_with_face_model_are_untouched(self):
+        tpl = {"8": {"class_type": "SomethingElse", "inputs": {"face_model": "keep.me"}}}
+        wf = self.build(tpl, face_model="B.safetensors")
+        self.assertEqual(wf["8"]["inputs"]["face_model"], "keep.me")
+
+    def test_face_model_placeholder_substitutes(self):
+        tpl = {"9": {"inputs": {"face_model": "%face_model%"}}}
+        wf = self.build(tpl, face_model="B.safetensors")
+        self.assertEqual(wf["9"]["inputs"]["face_model"], "B.safetensors")
+
+    def test_placeholder_without_pick_becomes_none(self):
+        tpl = {"9": {"inputs": {"face_model": "%face_model%"}}}
+        wf = self.build(tpl)
+        self.assertEqual(wf["9"]["inputs"]["face_model"], "none")
+
+
 if __name__ == "__main__":
     unittest.main()

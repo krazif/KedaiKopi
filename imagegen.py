@@ -120,6 +120,28 @@ def _extract_output_filename(history_entry: dict):
     return None, None, None
 
 
+def combo_values(object_info: dict, class_name: str, field: str) -> list:
+    """Extract a combobox's allowed values from a ComfyUI /object_info payload.
+
+    A combo is a one-item array inside the input spec: spec[0] is the list
+    of values. Typed inputs (spec[0] is a string like "INT") return []."""
+    node = object_info.get(class_name) or {}
+    for group in ("required", "optional"):
+        spec = (node.get("input") or {}).get(group, {}).get(field)
+        if isinstance(spec, list) and spec and isinstance(spec[0], list):
+            return list(spec[0])
+    return []
+
+
+async def get_comfy_combo(class_name: str, field: str) -> list:
+    """Live values of a ComfyUI node combobox (folder-backed combos like
+    ReActor's face_model are resolved by ComfyUI at call time)."""
+    async with httpx.AsyncClient(timeout=6) as client:
+        resp = await client.get(f"{db.IMAGEGEN_BASE_URL}/object_info/{class_name}")
+        resp.raise_for_status()
+        return combo_values(resp.json(), class_name, field)
+
+
 def save_generated_image(content: bytes, ext: str, prompt_text: str,
                          negative_prompt: str, seed_val, width, height,
                          session_id: int | None = None) -> str:
@@ -191,7 +213,8 @@ def list_gallery_images(session_id: int | None = None) -> list[dict]:
 
 def build_workflow(prompt_text: str, negative_prompt: str = "", seed: int | None = None,
                    width: int | None = None, height: int | None = None,
-                   seed_val=None, workflow_name: str | None = None) -> dict:
+                   seed_val=None, workflow_name: str | None = None,
+                   face_model: str | None = None) -> dict:
     """Assemble the ComfyUI workflow (custom template or default).
 
     String placeholders (%positive% / %negative%) are substituted with a
@@ -223,6 +246,7 @@ def build_workflow(prompt_text: str, negative_prompt: str = "", seed: int | None
     string_replacements = {
         "%positive%": prompt_text,
         "%negative%": neg_text,
+        "%face_model%": face_model or "none",
     }
     numeric_replacements = {
         "%width%": width if width is not None else db.IMAGEGEN_WIDTH,
@@ -240,10 +264,19 @@ def build_workflow(prompt_text: str, negative_prompt: str = "", seed: int | None
     for placeholder, value in numeric_replacements.items():
         workflow_json = workflow_json.replace(f'"{placeholder}"', str(value))
         workflow_json = workflow_json.replace(placeholder, str(value))
-    return json.loads(workflow_json)
+    workflow = json.loads(workflow_json)
+    # the face-model picker drives the ReActor face loader — targeted by
+    # node class so other nodes' face_model inputs are never touched
+    if face_model:
+        for node in workflow.values():
+            if isinstance(node, dict) and node.get("class_type") == "ReActorLoadFaceModel":
+                ins = node.get("inputs")
+                if isinstance(ins, dict) and "face_model" in ins:
+                    ins["face_model"] = face_model
+    return workflow
 
 
-async def generate_image(prompt_text: str, negative_prompt: str = "", seed: int | None = None, width: int | None = None, height: int | None = None, session_id: int | None = None, workflow_name: str | None = None) -> dict:
+async def generate_image(prompt_text: str, negative_prompt: str = "", seed: int | None = None, width: int | None = None, height: int | None = None, session_id: int | None = None, workflow_name: str | None = None, face_model: str | None = None) -> dict:
     """
     Call ComfyUI to generate an image from a text prompt.
     Returns dict with:
@@ -260,7 +293,7 @@ async def generate_image(prompt_text: str, negative_prompt: str = "", seed: int 
     seed_val = _resolve_seed(seed)
     workflow = build_workflow(prompt_text, negative_prompt, seed=seed,
                               width=width, height=height, seed_val=seed_val,
-                              workflow_name=workflow_name)
+                              workflow_name=workflow_name, face_model=face_model)
 
     try:
         async with httpx.AsyncClient(timeout=30) as client:
@@ -632,6 +665,21 @@ async def maybe_auto_generate_image(session_id: int, messages: list[dict], send_
 
 # ─── REST endpoints ────────────────────────────────────────────────
 
+@router.get("/api/imagegen/combo")
+async def api_comfy_combo(request: Request):
+    """Values of a ComfyUI node combobox, e.g. ?class=ReActorLoadFaceModel&field=face_model."""
+    class_name = (request.query_params.get("class") or "").strip()
+    field = (request.query_params.get("field") or "").strip()
+    if not class_name or not field:
+        return JSONResponse({"success": False, "error": "class and field are required"}, status_code=400)
+    try:
+        values = await get_comfy_combo(class_name, field)
+    except Exception as e:
+        return JSONResponse({"success": False, "error": f"Cannot read ComfyUI node info: {e}"},
+                            status_code=502)
+    return JSONResponse({"success": True, "values": values})
+
+
 @router.post("/api/generate-image")
 async def api_generate_image(request: Request):
     """
@@ -661,7 +709,8 @@ async def api_generate_image(request: Request):
         result = await generate_image(prompt_text, negative, seed=seed_override,
                                       width=body.get("width"), height=body.get("height"),
                                       session_id=body.get("session_id"),
-                                      workflow_name=body.get("workflow_name") or None)
+                                      workflow_name=body.get("workflow_name") or None,
+                                      face_model=body.get("face_model") or None)
     except Exception as e:
         # a crash here used to escape as Uvicorn's plain-text 500 and the
         # frontend died on JSON.parse("Internal Server Error")

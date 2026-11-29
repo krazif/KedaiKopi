@@ -1008,7 +1008,7 @@ header .status.connected { color:var(--green); }
           <textarea id="cfgImagegenWorkflow" placeholder='Paste ComfyUI API workflow JSON here, or leave empty for default' style="width:100%;min-height:60px;font-size:11px;font-family:monospace;resize:vertical"></textarea>
           <div style="margin-top:6px;font-size:11px;color:var(--text-muted);line-height:1.5">
             <strong>Placeholders</strong> (replaced at generation time):<br>
-            <code>%positive%</code> — prompt text &nbsp; <code>%negative%</code> — negative prompt<br>
+            <code>%positive%</code> — prompt text &nbsp; <code>%negative%</code> — negative prompt &nbsp; <code>%face_model%</code> — picked face model ("none" when unpicked)<br>
             <code>%width%</code> <code>%height%</code> <code>%steps%</code> <code>%cfg%</code> <code>%seed%</code> — values from the fields above (injected as raw numbers)<br>
             Leave a field as-is if your workflow handles it; placeholders are optional.
           </div>
@@ -1392,6 +1392,12 @@ header .status.connected { color:var(--green); }
         <label style="font-size:12px;white-space:nowrap">Workflow</label>
         <select id="genSceneWorkflow" style="flex:1;font-size:12px;padding:4px 8px;border-radius:4px;border:1px solid var(--border);background:var(--surface2);color:var(--text)">
           <option value="" selected>⚙ Default (settings)</option>
+        </select>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center">
+        <label style="font-size:12px;white-space:nowrap">Face</label>
+        <select id="genSceneFace" title="ReActor face model (loaded live from ComfyUI)" style="flex:1;font-size:12px;padding:4px 8px;border-radius:4px;border:1px solid var(--border);background:var(--surface2);color:var(--text)">
+          <option value="" selected>⚙ Workflow default</option>
         </select>
       </div>
       <div class="gen-actions" style="display:flex;gap:8px;justify-content:flex-end">
