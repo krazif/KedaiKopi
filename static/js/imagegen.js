@@ -31,8 +31,30 @@ function openGenerateSceneModal() {
   const tokSel = document.getElementById('genSceneTokens');
   if (tokSel) tokSel.value = (typeof rpImageTokenCap !== 'undefined' && rpImageTokenCap) ? rpImageTokenCap : '512';
   doAutogenPrompt();  // prefill with a full MOSS caption (old concat is gone)
+  loadWorkflowChoices();
   galleryShowAll = false;   // reopening: back to the this-session default
   loadImageGallery();
+}
+
+async function loadWorkflowChoices() {
+  // saved presets from Settings → same /api/workflows source
+  const sel = document.getElementById('genSceneWorkflow');
+  if (!sel) return;
+  const keep = sel.value;
+  try {
+    const res = await fetch('/api/workflows');
+    const presets = await res.json();
+    sel.innerHTML = '<option value="">⚙ Default (settings)</option>';
+    Object.keys(presets || {}).sort().forEach(name => {
+      const o = document.createElement('option');
+      o.value = name;
+      o.textContent = name;
+      sel.appendChild(o);
+    });
+    if ([...sel.options].some(o => o.value === keep)) sel.value = keep;
+  } catch (e) {
+    // keep whatever is there — Default at minimum
+  }
 }
 
 function rollGenSceneSeed() {
@@ -382,7 +404,7 @@ async function doGenerateScene() {
   statusEl.textContent = '⏳ Calling ComfyUI...';
 
   try {
-    const body = { prompt: promptText, negative_prompt: negativeText, session_id: rpActiveSessionId || null, ...getGenSceneSeedPayload(), ...getGenSceneDimensions() };
+    const body = { prompt: promptText, negative_prompt: negativeText, session_id: rpActiveSessionId || null, workflow_name: (document.getElementById('genSceneWorkflow') || {}).value || null, ...getGenSceneSeedPayload(), ...getGenSceneDimensions() };
     const r = await fetch('/api/generate-image', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -453,7 +475,7 @@ async function doRegenerateScene() {
   statusEl.textContent = '⏳ Calling ComfyUI...';
 
   try {
-    const body = { prompt: promptText, negative_prompt: negativeText, session_id: rpActiveSessionId || null, ...getGenSceneSeedPayload(), ...getGenSceneDimensions() };
+    const body = { prompt: promptText, negative_prompt: negativeText, session_id: rpActiveSessionId || null, workflow_name: (document.getElementById('genSceneWorkflow') || {}).value || null, ...getGenSceneSeedPayload(), ...getGenSceneDimensions() };
     const r = await fetch('/api/generate-image', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

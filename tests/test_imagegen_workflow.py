@@ -61,5 +61,40 @@ class TestBuildWorkflow(unittest.TestCase):
         self.assertEqual(wf["7"]["inputs"]["text"], "blurry")
 
 
+class TestBuildWorkflowPreset(unittest.TestCase):
+    """The Generate Scene window can pick a saved workflow preset
+    (config imagegen.workflows) instead of only the settings' active one."""
+
+    TEMPLATE = {"6": {"class_type": "CLIPTextEncode",
+                      "inputs": {"text": "%positive%", "clip": ["5", 1]}}}
+
+    def build(self, presets, default, **kw):
+        real_load, real_wf = imagegen.db.load_config, imagegen.db.IMAGEGEN_WORKFLOW
+        imagegen.db.load_config = lambda: {"workflows": presets}
+        imagegen.db.IMAGEGEN_WORKFLOW = default
+        try:
+            return imagegen.build_workflow("hello", "", **kw)
+        finally:
+            imagegen.db.load_config, imagegen.db.IMAGEGEN_WORKFLOW = real_load, real_wf
+
+    def test_named_preset_is_used(self):
+        preset = {"6": {"class_type": "CLIPTextEncode",
+                        "inputs": {"text": "preset: %positive%", "clip": ["5", 1]}}}
+        wf = self.build({"anime": preset}, dict(self.TEMPLATE), workflow_name="anime")
+        self.assertEqual(wf["6"]["inputs"]["text"], "preset: hello")
+
+    def test_no_name_uses_the_active_workflow(self):
+        wf = self.build({"anime": {}}, dict(self.TEMPLATE))
+        self.assertEqual(wf["6"]["inputs"]["text"], "hello")
+
+    def test_null_preset_falls_back_to_default(self):
+        wf = self.build({"empty": None}, dict(self.TEMPLATE), workflow_name="empty")
+        self.assertEqual(wf["6"]["inputs"]["text"], "hello")
+
+    def test_unknown_name_falls_back_to_default(self):
+        wf = self.build({}, dict(self.TEMPLATE), workflow_name="ghost")
+        self.assertEqual(wf["6"]["inputs"]["text"], "hello")
+
+
 if __name__ == "__main__":
     unittest.main()

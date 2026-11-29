@@ -191,7 +191,7 @@ def list_gallery_images(session_id: int | None = None) -> list[dict]:
 
 def build_workflow(prompt_text: str, negative_prompt: str = "", seed: int | None = None,
                    width: int | None = None, height: int | None = None,
-                   seed_val=None) -> dict:
+                   seed_val=None, workflow_name: str | None = None) -> dict:
     """Assemble the ComfyUI workflow (custom template or default).
 
     String placeholders (%positive% / %negative%) are substituted with a
@@ -203,7 +203,19 @@ def build_workflow(prompt_text: str, negative_prompt: str = "", seed: int | None
     land as raw JSON numbers."""
     if seed_val is None:
         seed_val = _resolve_seed(seed)
-    if not (db.IMAGEGEN_WORKFLOW and isinstance(db.IMAGEGEN_WORKFLOW, dict)):
+    template = db.IMAGEGEN_WORKFLOW
+    if workflow_name:
+        # a saved preset (config imagegen.workflows) overrides the active
+        # workflow for this generation; a null or unknown preset falls
+        # back to the active/default one
+        try:
+            presets = db.load_config().get("workflows", {})
+        except Exception:
+            presets = {}
+        named = presets.get(workflow_name)
+        if isinstance(named, dict):
+            template = named
+    if not (template and isinstance(template, dict)):
         return _default_workflow(prompt_text, negative_prompt or db.IMAGEGEN_NEGATIVE,
                                  seed=seed, width=width, height=height)
     # Serialize → replace → parse so placeholders can appear anywhere.
@@ -219,7 +231,7 @@ def build_workflow(prompt_text: str, negative_prompt: str = "", seed: int | None
         "%cfg%": db.IMAGEGEN_CFG_SCALE,
         "%seed%": seed_val,
     }
-    workflow_json = json.dumps(db.IMAGEGEN_WORKFLOW)
+    workflow_json = json.dumps(template)
     # String placeholders: the inner part of json.dumps is a complete
     # JSON-escape of the value (newlines, control chars, quotes, \).
     for placeholder, value in string_replacements.items():
@@ -231,7 +243,7 @@ def build_workflow(prompt_text: str, negative_prompt: str = "", seed: int | None
     return json.loads(workflow_json)
 
 
-async def generate_image(prompt_text: str, negative_prompt: str = "", seed: int | None = None, width: int | None = None, height: int | None = None, session_id: int | None = None) -> dict:
+async def generate_image(prompt_text: str, negative_prompt: str = "", seed: int | None = None, width: int | None = None, height: int | None = None, session_id: int | None = None, workflow_name: str | None = None) -> dict:
     """
     Call ComfyUI to generate an image from a text prompt.
     Returns dict with:
@@ -247,7 +259,8 @@ async def generate_image(prompt_text: str, negative_prompt: str = "", seed: int 
     # Build workflow (custom or default)
     seed_val = _resolve_seed(seed)
     workflow = build_workflow(prompt_text, negative_prompt, seed=seed,
-                              width=width, height=height, seed_val=seed_val)
+                              width=width, height=height, seed_val=seed_val,
+                              workflow_name=workflow_name)
 
     try:
         async with httpx.AsyncClient(timeout=30) as client:
@@ -647,7 +660,8 @@ async def api_generate_image(request: Request):
     try:
         result = await generate_image(prompt_text, negative, seed=seed_override,
                                       width=body.get("width"), height=body.get("height"),
-                                      session_id=body.get("session_id"))
+                                      session_id=body.get("session_id"),
+                                      workflow_name=body.get("workflow_name") or None)
     except Exception as e:
         # a crash here used to escape as Uvicorn's plain-text 500 and the
         # frontend died on JSON.parse("Internal Server Error")

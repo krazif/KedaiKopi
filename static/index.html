@@ -1388,6 +1388,12 @@ header .status.connected { color:var(--green); }
         <input type="number" id="genSceneWidth" placeholder="W" style="display:none;width:60px;font-size:12px;padding:4px 6px;border-radius:4px;border:1px solid var(--border);background:var(--surface2);color:var(--text);font-family:monospace">
         <input type="number" id="genSceneHeight" placeholder="H" style="display:none;width:60px;font-size:12px;padding:4px 6px;border-radius:4px;border:1px solid var(--border);background:var(--surface2);color:var(--text);font-family:monospace">
       </div>
+      <div style="display:flex;gap:8px;align-items:center">
+        <label style="font-size:12px;white-space:nowrap">Workflow</label>
+        <select id="genSceneWorkflow" style="flex:1;font-size:12px;padding:4px 8px;border-radius:4px;border:1px solid var(--border);background:var(--surface2);color:var(--text)">
+          <option value="" selected>⚙ Default (settings)</option>
+        </select>
+      </div>
       <div class="gen-actions" style="display:flex;gap:8px;justify-content:flex-end">
         <select id="genScenePov" onchange="rpUpdateSetting('image_pov', this.value)" title="Camera: whose eyes the image is seen from" style="font-size:12px;padding:4px 8px;border-radius:4px;border:1px solid var(--border);background:var(--surface2);color:var(--text)">
           <option value="auto">POV: Auto (chat decides)</option>
