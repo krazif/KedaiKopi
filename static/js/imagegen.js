@@ -182,7 +182,10 @@ const GALLERY_PAGE_SIZE = 50;
 let galleryShowAll = false;   // "Show all" toggle — defaults to this-session scope
 
 function toggleGalleryScope() {
-  galleryShowAll = !galleryShowAll;
+  // without a session everything is showing already — the click just
+  // reloads that view instead of flipping to a meaningless state
+  const inSession = (typeof rpActiveSessionId !== 'undefined' && rpActiveSessionId);
+  galleryShowAll = inSession ? !galleryShowAll : false;
   loadImageGallery();
 }
 
@@ -227,9 +230,8 @@ function renderImageGallery() {
   if (countEl) countEl.textContent = `${galleryImages.length} image${galleryImages.length > 1 ? 's' : ''} · ${scope}`;
   const scopeBtn = document.getElementById('genSceneGalleryScopeBtn');
   if (scopeBtn) {
-    // nothing to toggle without a session — hide it there
-    scopeBtn.style.display = inSession ? '' : 'none';
-    scopeBtn.textContent = galleryShowAll ? 'This session' : 'Show all';
+    // always shown (Razif) — label flips only while a session scope is on
+    scopeBtn.textContent = (inSession && galleryShowAll) ? 'This session' : 'Show all';
   }
 
   // Slice current page
