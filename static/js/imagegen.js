@@ -183,7 +183,9 @@ async function loadImageGallery() {
   if (!container) return;
   container.innerHTML = '<div style="text-align:center;color:var(--text-dim);font-size:12px;padding:20px">Loading...</div>';
   try {
-    const resp = await fetch('/api/images');
+    // gallery scoping: a session is open → only its images; none → all
+    const scoped = (typeof rpActiveSessionId !== 'undefined' && rpActiveSessionId) ? '?session_id=' + rpActiveSessionId : '';
+    const resp = await fetch('/api/images' + scoped);
     const data = await resp.json();
     galleryImages = data.images || [];
     galleryPage = 0;
@@ -209,7 +211,8 @@ function renderImageGallery() {
   if (galleryPage >= totalPages) galleryPage = totalPages - 1;
   if (galleryPage < 0) galleryPage = 0;
 
-  if (countEl) countEl.textContent = `${galleryImages.length} image${galleryImages.length > 1 ? 's' : ''}`;
+  const scope = (typeof rpActiveSessionId !== 'undefined' && rpActiveSessionId) ? 'this session' : 'all sessions';
+  if (countEl) countEl.textContent = `${galleryImages.length} image${galleryImages.length > 1 ? 's' : ''} · ${scope}`;
 
   // Slice current page
   const startIdx = galleryPage * GALLERY_PAGE_SIZE;
@@ -359,7 +362,7 @@ async function doGenerateScene() {
   statusEl.textContent = '⏳ Calling ComfyUI...';
 
   try {
-    const body = { prompt: promptText, negative_prompt: negativeText, ...getGenSceneSeedPayload(), ...getGenSceneDimensions() };
+    const body = { prompt: promptText, negative_prompt: negativeText, session_id: rpActiveSessionId || null, ...getGenSceneSeedPayload(), ...getGenSceneDimensions() };
     const r = await fetch('/api/generate-image', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -430,7 +433,7 @@ async function doRegenerateScene() {
   statusEl.textContent = '⏳ Calling ComfyUI...';
 
   try {
-    const body = { prompt: promptText, negative_prompt: negativeText, ...getGenSceneSeedPayload(), ...getGenSceneDimensions() };
+    const body = { prompt: promptText, negative_prompt: negativeText, session_id: rpActiveSessionId || null, ...getGenSceneSeedPayload(), ...getGenSceneDimensions() };
     const r = await fetch('/api/generate-image', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

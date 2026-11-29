@@ -4,12 +4,13 @@ import json
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
-from fastapi import FastAPI, UploadFile, File
+from fastapi import FastAPI, UploadFile, File, Request
 from fastapi.responses import HTMLResponse, JSONResponse, FileResponse
 from fastapi.staticfiles import StaticFiles
 import db
 from rp import router as rp_router
 from imagegen import router as imagegen_router
+from imagegen import list_gallery_images
 from library import router as library_router
 
 ALLOWED_BG_TYPES = {"image/png", "image/jpeg", "image/gif", "image/webp"}
@@ -111,41 +112,19 @@ async def api_image_to_background(filename: str):
 
 
 @app.get("/api/images")
-async def api_list_images():
-    """List all uploaded images with metadata from sidecar JSON files."""
-    images = []
-    if db.UPLOAD_DIR.exists():
-        for f in db.UPLOAD_DIR.iterdir():
-            if f.is_file() and f.suffix.lower() in ('.png', '.jpg', '.jpeg', '.gif', '.webp') and not f.name.startswith('bg_'):
-                stat = f.stat()
-                img = {
-                    "filename": f.name,
-                    "size": stat.st_size,
-                    "mtime": stat.st_mtime,
-                    "date": datetime.fromtimestamp(stat.st_mtime, tz=timezone.utc).strftime("%Y-%m-%d"),
-                    "prompt": "",
-                    "seed": None,
-                    "negative_prompt": "",
-                    "width": None,
-                    "height": None,
-                }
-                # Read sidecar metadata if it exists
-                meta_file = db.UPLOAD_DIR / (f.name + ".json")
-                if meta_file.exists():
-                    try:
-                        meta = json.loads(meta_file.read_text())
-                        img.update({
-                            "prompt": meta.get("prompt", ""),
-                            "seed": meta.get("seed"),
-                            "negative_prompt": meta.get("negative_prompt", ""),
-                            "width": meta.get("width"),
-                            "height": meta.get("height"),
-                        })
-                    except Exception:
-                        pass
-                images.append(img)
-    images.sort(key=lambda x: x["mtime"], reverse=True)
-    return JSONResponse({"images": images})
+async def api_list_images(request: Request):
+    """List gallery images with sidecar metadata.
+
+    ?session_id=N → only images generated in that session (gallery scoping
+    Razif asked for); no param → every image, including unattributed ones."""
+    raw = request.query_params.get("session_id")
+    session_id = None
+    if raw not in (None, ""):
+        try:
+            session_id = int(raw)
+        except (ValueError, TypeError):
+            session_id = None
+    return JSONResponse({"images": list_gallery_images(session_id)})
 
 
 @app.delete("/api/images/{filename}")

@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 """
 ComfyUI image generation module.
 Provides a REST endpoint and helper functions for generating scene images
@@ -119,6 +120,75 @@ def _extract_output_filename(history_entry: dict):
     return None, None, None
 
 
+def save_generated_image(content: bytes, ext: str, prompt_text: str,
+                         negative_prompt: str, seed_val, width, height,
+                         session_id: int | None = None) -> str:
+    """Write a generated image + sidecar metadata to UPLOAD_DIR; returns the
+    safe filename. The sidecar records session_id so the gallery can show
+    only the images generated in the current session."""
+    safe_name = f"gen_{int(time.time())}_{uuid.uuid4().hex[:8]}{ext}"
+    save_path = db.UPLOAD_DIR / safe_name
+    save_path.write_bytes(content)
+    meta = {
+        "prompt": prompt_text,
+        "seed": seed_val,
+        "negative_prompt": negative_prompt or "",
+        "width": width if width is not None else db.IMAGEGEN_WIDTH,
+        "height": height if height is not None else db.IMAGEGEN_HEIGHT,
+        "timestamp": time.time(),
+        "session_id": session_id,
+    }
+    meta_path = db.UPLOAD_DIR / (safe_name + ".json")
+    meta_path.write_text(json.dumps(meta, ensure_ascii=False))
+    return safe_name
+
+
+def list_gallery_images(session_id: int | None = None) -> list[dict]:
+    """List gallery images (files + sidecar metadata) in UPLOAD_DIR.
+
+    session_id=None → every image (including ones with no session
+    attribution); session_id=N → only images generated in session N."""
+    images = []
+    if not db.UPLOAD_DIR.exists():
+        return images
+    for f in db.UPLOAD_DIR.iterdir():
+        if not (f.is_file() and f.suffix.lower() in ('.png', '.jpg', '.jpeg', '.gif', '.webp')
+                and not f.name.startswith('bg_')):
+            continue
+        stat = f.stat()
+        img = {
+            "filename": f.name,
+            "size": stat.st_size,
+            "mtime": stat.st_mtime,
+            "date": datetime.fromtimestamp(stat.st_mtime, tz=timezone.utc).strftime("%Y-%m-%d"),
+            "prompt": "",
+            "seed": None,
+            "negative_prompt": "",
+            "width": None,
+            "height": None,
+            "session_id": None,
+        }
+        meta_file = db.UPLOAD_DIR / (f.name + ".json")
+        if meta_file.exists():
+            try:
+                meta = json.loads(meta_file.read_text())
+                img.update({
+                    "prompt": meta.get("prompt", ""),
+                    "seed": meta.get("seed"),
+                    "negative_prompt": meta.get("negative_prompt", ""),
+                    "width": meta.get("width"),
+                    "height": meta.get("height"),
+                    "session_id": meta.get("session_id"),
+                })
+            except Exception:
+                pass
+        if session_id is not None and img["session_id"] != session_id:
+            continue
+        images.append(img)
+    images.sort(key=lambda x: x["mtime"], reverse=True)
+    return images
+
+
 def build_workflow(prompt_text: str, negative_prompt: str = "", seed: int | None = None,
                    width: int | None = None, height: int | None = None,
                    seed_val=None) -> dict:
@@ -161,7 +231,7 @@ def build_workflow(prompt_text: str, negative_prompt: str = "", seed: int | None
     return json.loads(workflow_json)
 
 
-async def generate_image(prompt_text: str, negative_prompt: str = "", seed: int | None = None, width: int | None = None, height: int | None = None) -> dict:
+async def generate_image(prompt_text: str, negative_prompt: str = "", seed: int | None = None, width: int | None = None, height: int | None = None, session_id: int | None = None) -> dict:
     """
     Call ComfyUI to generate an image from a text prompt.
     Returns dict with:
@@ -214,21 +284,9 @@ async def generate_image(prompt_text: str, negative_prompt: str = "", seed: int 
 
             # 5. Save to UPLOAD_DIR with a unique name
             ext = Path(filename).suffix or ".png"
-            safe_name = f"gen_{int(time.time())}_{uuid.uuid4().hex[:8]}{ext}"
-            save_path = db.UPLOAD_DIR / safe_name
-            save_path.write_bytes(img_resp.content)
-
-            # Save sidecar metadata JSON
-            meta = {
-                "prompt": prompt_text,
-                "seed": seed_val,
-                "negative_prompt": negative_prompt or "",
-                "width": width if width is not None else db.IMAGEGEN_WIDTH,
-                "height": height if height is not None else db.IMAGEGEN_HEIGHT,
-                "timestamp": time.time(),
-            }
-            meta_path = db.UPLOAD_DIR / (safe_name + ".json")
-            meta_path.write_text(json.dumps(meta, ensure_ascii=False))
+            safe_name = save_generated_image(img_resp.content, ext, prompt_text,
+                                             negative_prompt, seed_val, width, height,
+                                             session_id=session_id)
 
         return {"success": True, "image_path": safe_name, "prompt": prompt_text, "seed": seed_val}
 
@@ -546,7 +604,7 @@ async def maybe_auto_generate_image(session_id: int, messages: list[dict], send_
 
     # Generate the image via ComfyUI
     negative = db.IMAGEGEN_AUTO_NEGATIVE or db.IMAGEGEN_NEGATIVE or ""
-    result = await generate_image(prompt, negative)
+    result = await generate_image(prompt, negative, session_id=session_id)
     if not result.get("success"):
         await send_fn({"type": "console_event", "event": "auto_image_error", "error": result.get("error", "unknown"), "timestamp": _now_iso()})
         return
@@ -588,7 +646,8 @@ async def api_generate_image(request: Request):
 
     try:
         result = await generate_image(prompt_text, negative, seed=seed_override,
-                                      width=body.get("width"), height=body.get("height"))
+                                      width=body.get("width"), height=body.get("height"),
+                                      session_id=body.get("session_id"))
     except Exception as e:
         # a crash here used to escape as Uvicorn's plain-text 500 and the
         # frontend died on JSON.parse("Internal Server Error")
