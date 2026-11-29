@@ -210,6 +210,7 @@ function renderGenSceneHistory() {
       document.getElementById('genSceneSeed').value = entry.seed || 0;
       // Also fill prompt
       if (entry.prompt) document.getElementById('genScenePrompt').value = entry.prompt;
+      openFullSizePreview(apiBase + encodeURIComponent(entry.image_path), entry.image_path);
     };
     container.appendChild(thumb);
   });
@@ -310,6 +311,7 @@ function renderImageGallery() {
       imgEl.title = img.filename;
       imgEl.onclick = () => {
         previewGalleryImage(img);
+        openFullSizePreview(apiBase + encodeURIComponent(img.filename), img.filename);
       };
       const delBtn = document.createElement('button');
       delBtn.textContent = '×';
@@ -593,6 +595,38 @@ async function sendPreviewedToBackground() {
 }
 
 // ── Gallery thumbnail click: fill fields + show preview ──
+// ── Full-size preview lightbox ─────────────────────────────────────
+// Any image clicked in the Generate Scene window shows full size; click
+// or Esc closes. Backdrop is the app's dark theme, image fits the
+// viewport at natural size.
+function openFullSizePreview(src, title) {
+  if (!src) return;
+  closeFullSizePreview();
+  const overlay = document.createElement('div');
+  overlay.id = 'genFullSizeOverlay';
+  overlay.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,0.88);z-index:3000;display:flex;align-items:center;justify-content:center;cursor:zoom-out';
+  overlay.title = 'Click anywhere to close';
+  const img = document.createElement('img');
+  img.src = src;
+  img.style.cssText = 'max-width:95vw;max-height:95vh;object-fit:contain;border-radius:6px;box-shadow:0 8px 40px rgba(0,0,0,0.6)';
+  if (title) img.title = title;
+  overlay.appendChild(img);
+  overlay.onclick = closeFullSizePreview;
+  document.body.appendChild(overlay);
+  document.addEventListener('keydown', _fullSizeEsc);
+}
+
+function _fullSizeEsc(e) {
+  if (e.key === 'Escape') closeFullSizePreview();
+}
+
+function closeFullSizePreview() {
+  const overlay = document.getElementById('genFullSizeOverlay');
+  if (overlay) overlay.remove();
+  document.removeEventListener('keydown', _fullSizeEsc);
+}
+
+
 function previewGalleryImage(img) {
   const apiBase = '/api/rp/images/';
 
@@ -624,6 +658,15 @@ function previewGalleryImage(img) {
   // Update status
   document.getElementById('genSceneStatus').textContent = '';
 }
+
+// click the main preview image → full size
+document.addEventListener('DOMContentLoaded', () => {
+  const preview = document.getElementById('genScenePreview');
+  if (preview) {
+    preview.style.cursor = 'zoom-in';
+    preview.onclick = () => openFullSizePreview(preview.src);
+  }
+});
 
 // ─── Boot (runs after all scripts loaded) ───────
 loadCardList();
