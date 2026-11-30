@@ -148,7 +148,9 @@ async def chat_completions(request: Request):
         _cap = system_text.split("-token ceiling")[0].split()[-1] if "-token ceiling" in system_text else "?"
         # prompt style: tags mode swaps the opening contract
         _style = "TAGS" if "comma-separated tags, not descriptive prose" in system_text else "PROSE"
-        reply, finish, plain = f"{_pov} {_habit} TOKENS-{_cap} STYLE-{_style}", "stop", True
+        # prose output is three paragraphs (subject / setting / camera+style)
+        _paras = "PARAS-3" if "three paragraphs" in system_text else "PARAS-1"
+        reply, finish, plain = f"{_pov} {_habit} TOKENS-{_cap} STYLE-{_style} {_paras}", "stop", True
     elif "Texting mode" in system_text:
         # PACKED: the model shoves several senders' chats into one reply —
         # the client must still split them into per-sender bubbles

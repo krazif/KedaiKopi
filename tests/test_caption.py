@@ -191,18 +191,38 @@ class TestPromptStyle(unittest.TestCase):
     def test_names_visible_writing_pointer(self):
         self.assertIn("visible writing", imagegen.auto_img_system())
 
+    def test_prose_splits_subject_and_setting_into_paragraphs(self):
+        # Razif: "separate the location surrounding and character detail on
+        # different paragraph, not stuck on single long sentence"
+        sysp = imagegen.auto_img_system(style="prose")
+        self.assertIn("one per line", sysp)
+        self.assertIn("The setting", sysp)
+
+    def test_prose_paragraphs_are_ordered_subject_setting_style(self):
+        sysp = imagegen.auto_img_system(style="prose")
+        i_sub = sysp.index("the subject")
+        i_set = sysp.index("The setting")
+        i_style = sysp.index("Camera, medium, light")
+        self.assertTrue(i_sub < i_set < i_style)
+
+    def test_tags_stays_a_single_line(self):
+        """Tags mode is one tag line — no paragraph structure at all."""
+        sysp = imagegen.auto_img_system(style="tags")
+        self.assertNotIn("one per line", sysp)
+        self.assertIn("one line", sysp)
+
     def test_default_is_prose(self):
         sysp = imagegen.auto_img_system()
         self.assertIn("FINISHED IMAGES", sysp)
-        self.assertIn("one paragraph", sysp)
+        self.assertIn("three paragraphs", sysp)
 
     def test_prose_explicit(self):
-        self.assertIn("one paragraph", imagegen.auto_img_system(style="prose"))
+        self.assertIn("three paragraphs", imagegen.auto_img_system(style="prose"))
 
     def test_tags_style(self):
         sysp = imagegen.auto_img_system(style="tags")
         self.assertIn("comma-separated", sysp)
-        self.assertNotIn("one paragraph", sysp)
+        self.assertNotIn("three paragraphs", sysp)
         self.assertNotIn("FINISHED IMAGES", sysp)
 
     def test_tags_keeps_the_ceiling_phrase_for_the_probe(self):
@@ -215,7 +235,7 @@ class TestPromptStyle(unittest.TestCase):
         self.assertIn("banned", imagegen.auto_img_system(style="prose"))
 
     def test_unknown_style_falls_back_to_prose(self):
-        self.assertIn("one paragraph", imagegen.auto_img_system(style="yaml"))
+        self.assertIn("three paragraphs", imagegen.auto_img_system(style="yaml"))
 
     def test_tags_clamps_the_ceiling_to_the_clip_window(self):
         """SD1.5 reads 77 tokens (75 usable); SDXL 77 per encoder. A tags
