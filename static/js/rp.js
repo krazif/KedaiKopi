@@ -11,6 +11,7 @@ let rpPov = null;
 let rpImagePov = null;
 let rpImageTokenCap = null;   // captioner output token ceiling (512/1024/2048/4096)
 let rpImagePromptStyle = null; // captioner prompt style: 'prose' (modern) or 'tags' (SD1.5/SDXL)
+let rpBgImage = null;          // this session's background image (per-session, not global)
 let rpInnerMonologue = false;
 let rpAutoContinue = true;  // auto-continue truncated responses
 let rpDirectTarget = '';     // '' = Auto; else a character filename — the
@@ -227,7 +228,8 @@ function handleRPMessage(data) {
      rpIsWaiting = false;
      updateRPInputState();
      // Apply per-session bg or fall back to global
-     applyBgImage(data.bg_image || localStorage.getItem('cs_bg_image') || '', parseFloat(localStorage.getItem('cs_bg_overlay')) ?? 0.85, false);
+     rpBgImage = data.bg_image || null;  // per-session bg — no global fallback (Razif)
+     applyBgImage(data.bg_image || '', parseFloat(localStorage.getItem('cs_bg_overlay')) ?? 0.85, false);
      loadRPSessions();
     applyRPPhoneDock();  // after clearRPChat: re-seed, re-init the phone scroll
    } else if (data.type === 'session_resumed') {
@@ -313,7 +315,8 @@ function handleRPMessage(data) {
     rpIsWaiting = false;
     updateRPInputState();
      // Apply per-session bg or fall back to global
-     applyBgImage(data.bg_image || localStorage.getItem('cs_bg_image') || '', parseFloat(localStorage.getItem('cs_bg_overlay')) ?? 0.85, false);
+     rpBgImage = data.bg_image || null;  // per-session bg — no global fallback (Razif)
+     applyBgImage(data.bg_image || '', parseFloat(localStorage.getItem('cs_bg_overlay')) ?? 0.85, false);
      // Highlight active session in sidebar
      document.querySelectorAll('.rp-session-item').forEach(el => {
        el.classList.toggle('active', parseInt(el.dataset.sessionId) === rpActiveSessionId);
@@ -403,7 +406,7 @@ function handleRPMessage(data) {
       }
       renderRPSceneBar();
    } else if (data.type === 'bg_image_updated') {
-     // Server confirmed per-session bg update — no action needed, UI already applied
+     rpBgImage = data.bg_image || null;
    } else if (data.type === 'stack_updated') {
     rpStackConfig = data.stack_config;
     if (rpStackConfig) rpStackConfig._systemPromptText = rpSystemPrompt;

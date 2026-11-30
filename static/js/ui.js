@@ -477,10 +477,18 @@ function applyBgImage(url, overlay, persistLocal = true) {
   if (overlay != null) {
     r.style.setProperty('--bubble-opacity', String(overlay));
   }
-  if (persistLocal) {
+  // Backgrounds are per-session (Razif): while a session is open the
+  // global localStorage copy must not move — otherwise every session
+  // falls back to the same image. The global only tracks the
+  // no-session backdrop.
+  const sessionOpen = typeof rpActiveSessionId !== 'undefined' && rpActiveSessionId;
+  if (persistLocal && !sessionOpen) {
     localStorage.setItem('cs_bg_image', url || '');
     localStorage.setItem('cs_bg_overlay', String(overlay ?? 0.85));
   }
+  // keep the panel's active marker in step whenever the applied bg
+  // changes — including on session switch, where the panel is not open
+  if (typeof renderBgPanel === 'function') renderBgPanel();
 }
 
 // ── Background Panel (RP only) ───────────────────────────────────
@@ -495,7 +503,10 @@ function toggleBgPanel() {
   if (panel) panel.classList.toggle('show');
 }
 function persistSessionBg(url) {
-  // Persist bg to the active RP session via WS
+  // Persist bg to the active RP session via WS. Optimistically records it
+  // locally too — renderBgPanel runs before the server echo comes back,
+  // so the active marker must not read the previous session's value.
+  if (typeof rpBgImage !== 'undefined') rpBgImage = url || null;
   if (typeof rpWS !== 'undefined' && rpWS.readyState === 1 && rpActiveSessionId) {
     rpWS.send(JSON.stringify({ type: 'set_bg_image', url: url || null }));
   }
@@ -505,7 +516,10 @@ function renderBgPanel() {
   const grid = document.getElementById('bgPanelGrid');
   if (!grid) return;
   const list = getBgList();
-  const activeBg = localStorage.getItem('cs_bg_image') || '';
+  // the active marker follows the SESSION's bg while a session is open
+  const activeBg = (typeof rpActiveSessionId !== 'undefined' && rpActiveSessionId)
+    ? (typeof rpBgImage !== 'undefined' ? (rpBgImage || '') : '')
+    : (localStorage.getItem('cs_bg_image') || '');
   grid.innerHTML = '';
   // "None" option
   const noneEl = document.createElement('div');
@@ -573,7 +587,10 @@ function removeBgImage(index) {
   const removed = list.splice(index, 1)[0];
   setBgList(list);
   // If active bg was removed, clear it
-  if (localStorage.getItem('cs_bg_image') === removed) {
+  const activeNow = (typeof rpActiveSessionId !== 'undefined' && rpActiveSessionId)
+    ? (typeof rpBgImage !== 'undefined' ? (rpBgImage || '') : '')
+    : (localStorage.getItem('cs_bg_image') || '');
+  if (activeNow === removed) {
     applyBgImage('', null);
     persistSessionBg(null);
   }
