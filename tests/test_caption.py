@@ -54,7 +54,7 @@ class TestCaptionSystemPrompt(unittest.TestCase):
         self.assertNotIn("clothing covers anatomy", sysp)
         self.assertNotIn("no nudity", sysp)
         self.assertIn("re-clothed", sysp)
-        self.assertIn("never the card", sysp)   # chat overrides card outfit
+        self.assertIn("beats the card", sysp)   # chat overrides card outfit
 
     def test_minors_refusal_still_present(self):
         # The one refusal that stays regardless of uncensoring.
@@ -179,6 +179,17 @@ class TestParseCaption(unittest.TestCase):
 class TestPromptStyle(unittest.TestCase):
     """Per-session image_prompt_style: prose (Krea2/MOSS-Image class) vs
     tags (SD1.5/SDXL comma-tag style)."""
+
+    def test_names_never_identify_people_prose(self):
+        self.assertIn("Names never identify people", imagegen.auto_img_system())
+
+    def test_names_never_identify_people_tags(self):
+        """The name rule lives in rule 4, which tags mode shares — it must
+        survive the tags transform too."""
+        self.assertIn("Names never identify people", imagegen.auto_img_system(style="tags"))
+
+    def test_names_visible_writing_pointer(self):
+        self.assertIn("visible writing", imagegen.auto_img_system())
 
     def test_default_is_prose(self):
         sysp = imagegen.auto_img_system()
@@ -382,7 +393,7 @@ class TestClothingPrecedence(unittest.TestCase):
 
     def test_chat_still_beats_the_card(self):
         sysp = imagegen.auto_img_system()
-        self.assertIn("never the card", sysp)     # existing NSFW contract phrase
+        self.assertIn("beats the card", sysp)     # chat beats the card's default outfit
         self.assertIn("re-clothed", sysp)
 
 
