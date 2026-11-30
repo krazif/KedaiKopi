@@ -134,6 +134,10 @@ async def chat_completions(request: Request):
         reply, finish, plain = LOREBOOK_GEN_JSON, "stop", True
     elif "distill story facts" in system_text:
         reply, finish, plain = DISTILL_FACTS, "stop", True
+    elif "scene captioner" in system_text and "NAMELEAK" in (messages[-1].get("content") or ""):
+        # NAMELEAK: the model ignores the no-names rule and names the
+        # character anyway — the app must strip it before the image model
+        reply, finish, plain = "Nadia, a young woman, sits by the window", "stop", True
     elif "scene captioner" in system_text:
         # captioner probe: report whether the POV camera block reached us —
         # the returned caption IS the wire evidence

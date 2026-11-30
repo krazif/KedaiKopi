@@ -480,6 +480,26 @@ def _habit_from_card(card: dict, d: dict) -> str:
     return " ".join(parts)
 
 
+def session_character_names(session_id) -> list:
+    """Display names of the session's characters — what strip_identity_names
+    removes from a generated caption."""
+    names = []
+    try:
+        sess = db.db_rp_get_session(session_id) if session_id else None
+    except Exception:
+        sess = None
+    for c in ((sess or {}).get("characters") or []):
+        fn = c.get("card_filename") or ""
+        try:
+            card = engine.load_card(fn)
+        except Exception:
+            continue
+        name = engine.resolve_char_name(card)
+        if name and name not in names:
+            names.append(name)
+    return names
+
+
 def caption_session_context(session_id) -> tuple:
     """(characters_block, persona_block) for the captioner, from the session.
 
@@ -604,6 +624,44 @@ def build_caption_messages(messages, session_id=None, characters_block=None,
             {"role": "user", "content": "\n".join(parts)}]
 
 
+_QUOTED_SPAN = re.compile(r'("[^"]*")')
+
+
+def strip_identity_names(text: str, names) -> str:
+    """Deterministically drop character names from a caption.
+
+    A rule telling the model not to name people is only a suggestion —
+    each regen is an independent sample (Razif: "it still has the name…
+    only on the third prompt no name"). Since we KNOW the session's
+    character names, remove them here as a guarantee.
+
+    Names kept: anything inside double quotes — a name that is pixels in
+    the frame (badge reading "NADIA", a signed letter) is visible text
+    and must render. Whole words only, so "nadia-like" is untouched.
+    """
+    if not text or not names:
+        return text
+    # walk quoted spans so visible-writing names survive
+    parts = _QUOTED_SPAN.split(text)
+    for i in range(0, len(parts), 2):          # odd indices are quoted
+        chunk = parts[i]
+        for name in names:
+            name = (name or "").strip()
+            if not name:
+                continue
+            # (?![-\w]) keeps hyphenated compounds ("nadia-like") and
+            # longer words ("nadian") intact; ("'s") drops the possessive
+            chunk = re.sub(r"\b" + re.escape(name) + r"\b(?:'s)?(?![-\w])",
+                           " ", chunk, flags=re.I)
+        parts[i] = chunk
+    out = "".join(parts)
+    # tidy what removal left behind: stray commas/periods and doubled spaces
+    out = re.sub(r"\s+([,.;:!?])", r"\1", out)
+    out = re.sub(r" {2,}", " ", out)
+    out = re.sub(r"^[\s,.;:]+", "", out)
+    return out.strip()
+
+
 def parse_caption_response(raw: str | None):
     """Caption string, or None for SKIP.
 
@@ -670,7 +728,12 @@ async def auto_generate_image_prompt(messages: list[dict], send_fn=None, force: 
             })
 
         # First-line SKIP decision + reasoning-wrapper stripping
-        return parse_caption_response(raw)
+        caption = parse_caption_response(raw)
+        if caption:
+            # guarantee: character names never reach the image model, even
+            # when the captioner ignores the rule (it is only a suggestion)
+            caption = strip_identity_names(caption, session_character_names(session_id))
+        return caption
 
     except Exception as e:
         if send_fn:
