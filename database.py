@@ -591,6 +591,22 @@ def _cleanup_image_files(conn, session_id: int, table: str, deleted_seq: int):
                 pass
 
 
+def db_rp_edit_message(session_id: int, message_id: int, new_content: str) -> bool:
+    """Rewrite one message's content in place (a user's own chat entry).
+
+    Session-scoped: a message id from another session is never touched."""
+    conn = _connect()
+    try:
+        cur = conn.execute(
+            "UPDATE rp_messages SET content = ? WHERE id = ? AND session_id = ?",
+            (new_content, message_id, session_id),
+        )
+        conn.commit()
+        return cur.rowcount > 0
+    finally:
+        conn.close()
+
+
 def db_rp_delete_message(session_id: int, message_id: int = None, client_msg_id: str = None) -> bool:
     conn = _connect()
     row = None
@@ -842,8 +858,14 @@ def db_rp_remove_character(session_id: int, filename: str) -> bool:
     return True
 
 
-def db_rp_fork_session(session_id: int) -> Optional[dict]:
-    """Duplicate an RP session with all its characters, messages, and settings.
+def db_rp_fork_session(session_id: int, up_to_seq: int = None) -> Optional[dict]:
+    """Duplicate an RP session with its characters, messages, and settings.
+
+    `up_to_seq` is the "fork from here" point: the branch keeps messages
+    with seq <= up_to_seq (the picked message included) and none after —
+    an alternate timeline continuing from that message. None copies
+    everything, the original whole-session fork.
+
     Returns {'new_session_id': N, 'title': '...'} or None on failure."""
     sess = db_rp_get_session(session_id)
     if not sess:
@@ -856,7 +878,7 @@ def db_rp_fork_session(session_id: int) -> Optional[dict]:
             """INSERT INTO rp_sessions
            (title, persona_filename, turn_routing, response_style,
              stack_config, console_events, lorebooks, pov, inner_monologue, bg_image, auto_continue, image_pov, image_token_cap, image_prompt_style)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (fork_title, sess['persona_filename'], sess['turn_routing'], sess['response_style'],
              sess.get('stack_config'), sess.get('console_events'), sess.get('lorebooks'),
              sess.get('pov'), sess.get('inner_monologue', 0), sess.get('bg_image'),
@@ -876,8 +898,8 @@ def db_rp_fork_session(session_id: int) -> Optional[dict]:
             )
         # Copy messages (preserving seq, role, speaker, content, persona_name)
         msgs = conn.execute(
-            "SELECT seq, role, speaker, content, persona_name, image_path, image_prompt, client_msg_id, seed, swipes, active_swipe FROM rp_messages WHERE session_id = ? ORDER BY seq",
-            (session_id,),
+            "SELECT seq, role, speaker, content, persona_name, image_path, image_prompt, client_msg_id, seed, swipes, active_swipe FROM rp_messages WHERE session_id = ? AND (? IS NULL OR seq <= ?) ORDER BY seq",
+            (session_id, up_to_seq, up_to_seq),
         ).fetchall()
         for m in msgs:
             conn.execute(

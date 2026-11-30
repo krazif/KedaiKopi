@@ -450,6 +450,12 @@ function handleRPMessage(data) {
     renderRPSceneBar();
   } else if (data.type === 'reload_sessions') {
     loadRPSessions();
+  } else if (data.type === 'message_edited') {
+    // The editor already updated the local copy optimistically; a failure
+    // means the DB never took it — resync from the server to restore truth.
+    if (data.success === false && rpActiveSessionId && rpWS && rpWS.readyState === 1) {
+      rpWS.send(JSON.stringify({type: 'resume', session_id: rpActiveSessionId}));
+    }
   } else if (data.type === 'message_deleted') {
     // If server says delete failed (success: false), the optimistic DOM removal was
     // wrong — reload session from DB to restore the message. If success: true, the

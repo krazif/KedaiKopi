@@ -139,6 +139,23 @@ function buildRPActions(msg, index) {
     delFromHere.textContent = 'delete from here';
     delFromHere.onclick = () => deleteRPMessageFromHere(index);
   actionsDiv.appendChild(delFromHere);
+  // Fork from here: branch an alternate timeline at this message. The
+  // new session keeps this message and everything before it, none after.
+  const forkLink = document.createElement('a');
+  forkLink.className = 'rp-delete-link';
+  forkLink.textContent = 'fork from here';
+  forkLink.title = 'Branch a new session from this message';
+  forkLink.onclick = () => forkRPMessageFromHere(index);
+  actionsDiv.appendChild(forkLink);
+  // Edit a user's own entry — the steering tool when the story drifts.
+  if (msg.role === 'user' && msg.messageId) {
+    const editLink = document.createElement('a');
+    editLink.className = 'rp-delete-link';
+    editLink.textContent = 'edit';
+    editLink.title = 'Rewrite this message — optionally regenerate from it';
+    editLink.onclick = () => openRPMessageEditor(index);
+    actionsDiv.appendChild(editLink);
+  }
   return actionsDiv;
 }
 
@@ -511,6 +528,82 @@ function deleteRPMessageFromHere(index) {
   }
   rpMessages.splice(index);
   renderVirtualMessages('rpChatMessages', rpMessages, rpVisibleCount.value);
+}
+
+function forkRPMessageFromHere(index) {
+  if (index < 0 || index >= rpMessages.length) return;
+  const msg = rpMessages[index];
+  const msgId = msg.messageId;
+  if (!msgId || typeof rpActiveSessionId === 'undefined' || !rpActiveSessionId) return;
+  fetch('/api/rp/sessions/' + rpActiveSessionId + '/fork', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ message_id: msgId }),
+  })
+    .then(r => r.json())
+    .then(res => {
+      if (res && res.new_session_id) {
+        if (typeof resumeRPSession === 'function') resumeRPSession(res.new_session_id);
+      }
+    })
+    .catch(() => {});
+}
+
+// Inline editor for a user's own message: save the wording, optionally
+// regenerate the reply from it (drops the replies that followed).
+function openRPMessageEditor(index) {
+  if (index < 0 || index >= rpMessages.length) return;
+  const msg = rpMessages[index];
+  const msgId = msg.messageId;
+  if (!msgId) return;
+  // find the bubble content to swap out
+  const container = document.getElementById('rpChatMessages');
+  const bubble = container && container.querySelector('[data-message-id="' + msgId + '"]');
+  const contentEl = bubble && bubble.querySelector('.rp-msg-content');
+  const original = msg.content || '';
+  const target = contentEl || bubble;
+  if (!target) return;
+
+  const ta = document.createElement('textarea');
+  ta.value = original;
+  ta.style.cssText = 'width:100%;min-height:70px;font:inherit;color:inherit;background:var(--surface2);' +
+    'border:1px solid var(--border);border-radius:6px;padding:8px;resize:vertical;box-sizing:border-box';
+  const bar = document.createElement('div');
+  bar.style.cssText = 'display:flex;gap:12px;margin-top:6px;font-size:12px';
+
+  const mk = (label, fn, cls) => {
+    const a = document.createElement('a');
+    a.textContent = label;
+    a.className = cls || 'rp-delete-link';
+    a.style.cursor = 'pointer';
+    a.onclick = fn;
+    return a;
+  };
+
+  const sendEdit = (regenerate) => {
+    if (!rpWS || rpWS.readyState !== WebSocket.OPEN) return;
+    rpWS.send(JSON.stringify({
+      type: 'edit_message', message_id: msgId, content: ta.value,
+      regenerate: !!regenerate,
+    }));
+    msg.content = ta.value;
+    ta.remove(); bar.remove();
+    if (regenerate) {
+      rpMessages.splice(index + 1);
+    }
+    renderVirtualMessages('rpChatMessages', rpMessages, rpVisibleCount.value);
+  };
+
+  bar.appendChild(mk('save', () => sendEdit(false)));
+  bar.appendChild(mk('save & regenerate', () => sendEdit(true), 'rp-regenerate-link'));
+  bar.appendChild(mk('cancel', () => {
+    ta.remove(); bar.remove();
+    renderVirtualMessages('rpChatMessages', rpMessages, rpVisibleCount.value);
+  }));
+
+  target.replaceWith(ta);
+  ta.after(bar);
+  ta.focus();
 }
 
 function deleteRPMessageByClientId(cid) {

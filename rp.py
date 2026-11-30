@@ -135,8 +135,24 @@ async def api_rp_delete_session(session_id: int):
 
 
 @router.post("/api/rp/sessions/{session_id}/fork")
-async def api_rp_fork_session(session_id: int):
-    result = db.db_rp_fork_session(session_id)
+async def api_rp_fork_session(session_id: int, request: Request):
+    """Fork a session. Body (optional): {"message_id": N} — fork FROM HERE:
+    the branch keeps that message and everything before it, none after."""
+    up_to_seq = None
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    msg_id = (body or {}).get("message_id")
+    if msg_id is not None:
+        try:
+            for m in db.db_rp_get_messages(session_id):
+                if m.get("id") == msg_id:
+                    up_to_seq = m.get("seq")
+                    break
+        except Exception:
+            up_to_seq = None
+    result = db.db_rp_fork_session(session_id, up_to_seq=up_to_seq)
     if not result:
         return JSONResponse({"error": "Session not found"}, status_code=404)
     return JSONResponse(result)
@@ -605,6 +621,32 @@ async def ws_rp(ws: WebSocket):
                 if (target_id is not None or target_cid) and session_id is not None:
                     deleted = db.db_rp_delete_single_message(session_id, target_id, target_cid)
                     await _safe_send({"type": "message_deleted", "message_id": target_id, "client_msg_id": target_cid, "success": deleted, "mode": "single"})
+
+            elif data["type"] == "edit_message":
+                target_id = data.get("message_id")
+                new_content = data.get("content")
+                also_regenerate = bool(data.get("regenerate"))
+                if target_id is not None and session_id is not None and new_content is not None:
+                    edited = db.db_rp_edit_message(session_id, target_id, new_content)
+                    if also_regenerate and edited:
+                        # edit-and-continue: the rewritten entry stays, the
+                        # replies after it are dropped so the story continues
+                        # from the new wording
+                        db.db_rp_truncate_after(session_id, target_id)
+                    await _safe_send({
+                        "type": "message_edited", "message_id": target_id,
+                        "content": new_content, "success": edited,
+                        "regenerated": bool(also_regenerate and edited),
+                    })
+                    if also_regenerate and edited:
+                        # _rp_gen reads the DB for its own context, and the
+                        # truncate above already cut everything after the
+                        # edited entry — so the reply regenerates from the new
+                        # wording with no context surgery needed here
+                        current_gen_task = _spawn_gen(session_id, _rp_gen(
+                            session_id, cards, character_names, character_order,
+                            persona, response_style, None, pov, inner_monologue,
+                            auto_continue))
 
             elif data["type"] == "regenerate_message":
                 target_id = data.get("message_id")
