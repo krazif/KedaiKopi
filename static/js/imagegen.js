@@ -36,6 +36,7 @@ function openGenerateSceneModal() {
   // call — the ✨ Autogen button is there when he wants a caption.
   loadWorkflowChoices();
   loadFaceModelChoices();
+  loadAspectChoices();
   galleryShowAll = false;   // reopening: back to the this-session default
   loadImageGallery();
 }
@@ -83,6 +84,30 @@ async function loadFaceModelChoices() {
   }
 }
 
+async function loadAspectChoices() {
+  // live from ComfyUI via the combo proxy so the list always matches the
+  // installed Resolution Selector pack; on failure the markup's options stay
+  const sel = document.getElementById('genSceneAspect');
+  if (!sel) return;
+  const keep = sel.value;
+  try {
+    const res = await fetch('/api/imagegen/combo?class=ResolutionSelector&field=aspect_ratio');
+    const data = await res.json();
+    const values = (data && data.success && data.values) || [];
+    if (!values.length) return;
+    sel.innerHTML = '<option value="">⚙ Workflow default</option>';
+    values.forEach(v => {
+      const o = document.createElement('option');
+      o.value = v;
+      o.textContent = v;
+      sel.appendChild(o);
+    });
+    if ([...sel.options].some(o => o.value === keep)) sel.value = keep;
+  } catch (e) {
+    // ComfyUI unreachable — keep the built-in options
+  }
+}
+
 function rollGenSceneSeed() {
   document.getElementById('genSceneSeed').value = Math.floor(Math.random() * 4294967296);
 }
@@ -122,33 +147,15 @@ function showGenSceneSeed(seed) {
   }
 }
 
-// ── Aspect ratio ──
-function onGenSceneRatioChange() {
-  const sel = document.getElementById('genSceneRatio').value;
-  const wInput = document.getElementById('genSceneWidth');
-  const hInput = document.getElementById('genSceneHeight');
-  if (sel === 'custom') {
-    wInput.style.display = '';
-    hInput.style.display = '';
-  } else {
-    wInput.style.display = 'none';
-    hInput.style.display = 'none';
-  }
-}
-
-function getGenSceneDimensions() {
-  const sel = document.getElementById('genSceneRatio').value;
-  if (sel === 'custom') {
-    const w = parseInt(document.getElementById('genSceneWidth').value);
-    const h = parseInt(document.getElementById('genSceneHeight').value);
-    const payload = {};
-    if (!isNaN(w) && w > 0) payload.width = w;
-    if (!isNaN(h) && h > 0) payload.height = h;
-    return payload;
-  }
-  if (sel === 'custom' || !sel) return {};
-  const parts = sel.split('x');
-  return { width: parseInt(parts[0]), height: parseInt(parts[1]) };
+// ── Resolution: aspect ratio + megapixels, the Resolution Selector node's
+// own inputs. Unset fields are omitted — the workflow's saved values stay. ──
+function getGenSceneResolution() {
+  const payload = {};
+  const aspect = (document.getElementById('genSceneAspect') || {}).value || '';
+  if (aspect) payload.aspect_ratio = aspect;
+  const mp = parseFloat((document.getElementById('genSceneMegapixels') || {}).value);
+  if (!isNaN(mp) && mp > 0) payload.megapixels = mp;
+  return payload;
 }
 
 // ── ComfyUI status check ──
@@ -479,7 +486,7 @@ async function doGenerateScene() {
   statusEl.textContent = '⏳ Calling ComfyUI...';
 
   try {
-    const body = { prompt: promptText, negative_prompt: negativeText, session_id: rpActiveSessionId || null, workflow_name: (document.getElementById('genSceneWorkflow') || {}).value || null, face_model: (document.getElementById('genSceneFace') || {}).value || null, ...getGenSceneSeedPayload(), ...getGenSceneDimensions() };
+    const body = { prompt: promptText, negative_prompt: negativeText, session_id: rpActiveSessionId || null, workflow_name: (document.getElementById('genSceneWorkflow') || {}).value || null, face_model: (document.getElementById('genSceneFace') || {}).value || null, ...getGenSceneSeedPayload(), ...getGenSceneResolution() };
     const r = await fetch('/api/generate-image', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -553,7 +560,7 @@ async function doRegenerateScene() {
   statusEl.textContent = '⏳ Calling ComfyUI...';
 
   try {
-    const body = { prompt: promptText, negative_prompt: negativeText, session_id: rpActiveSessionId || null, workflow_name: (document.getElementById('genSceneWorkflow') || {}).value || null, face_model: (document.getElementById('genSceneFace') || {}).value || null, ...getGenSceneSeedPayload(), ...getGenSceneDimensions() };
+    const body = { prompt: promptText, negative_prompt: negativeText, session_id: rpActiveSessionId || null, workflow_name: (document.getElementById('genSceneWorkflow') || {}).value || null, face_model: (document.getElementById('genSceneFace') || {}).value || null, ...getGenSceneSeedPayload(), ...getGenSceneResolution() };
     const r = await fetch('/api/generate-image', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },

@@ -123,6 +123,21 @@ class TestComboValues(unittest.TestCase):
         self.assertEqual(imagegen.combo_values(self.INFO, "Ghost", "face_model"), [])
 
 
+    def test_combo_from_new_style_spec(self):
+        # newer ComfyUI reports combos as ["COMBO", {..., "options": [...]}]
+        # instead of [[...options], {...}] — the core Resolution Selector
+        # (comfy_extras.nodes_resolution) uses this shape
+        oi = {"R": {"input": {"required": {"aspect_ratio": ["COMBO", {
+            "tooltip": "x", "default": "1:1 (Square)",
+            "options": ["1:1 (Square)", "16:9 (Widescreen)"]}]}}}}
+        self.assertEqual(imagegen.combo_values(oi, "R", "aspect_ratio"),
+                         ["1:1 (Square)", "16:9 (Widescreen)"])
+
+    def test_new_style_without_options_is_empty(self):
+        oi = {"R": {"input": {"required": {"megapixels": ["FLOAT", {"default": 1.0}]}}}}
+        self.assertEqual(imagegen.combo_values(oi, "R", "megapixels"), [])
+
+
 class TestFaceModelInjection(unittest.TestCase):
     """The picker's face model drives the ReActor face loader in the
     workflow (node class ReActorLoadFaceModel) — no preset editing."""
@@ -161,6 +176,87 @@ class TestFaceModelInjection(unittest.TestCase):
         tpl = {"9": {"inputs": {"face_model": "%face_model%"}}}
         wf = self.build(tpl)
         self.assertEqual(wf["9"]["inputs"]["face_model"], "none")
+
+
+class TestResolutionSelectorInjection(unittest.TestCase):
+    """The Generate Scene size controls drive the Resolution Selector node
+    (node class ResolutionSelector: aspect_ratio combo + megapixels float) —
+    same class-targeted semantics as the face-model picker. When the active
+    workflow has no such node, the picks fall back to computed width/height
+    through the existing placeholder path (ratio x megapixels, nearest
+    multiple of 8)."""
+
+    SELECTOR = {"3": {"class_type": "ResolutionSelector",
+                      "inputs": {"aspect_ratio": "1:1 (Square)", "megapixels": 1.0,
+                                 "multiple": 8}},
+                "6": {"class_type": "CLIPTextEncode", "inputs": {"text": "%positive%"}}}
+
+    LATENT = {"5": {"class_type": "EmptyLatentImage",
+                    "inputs": {"width": "%width%", "height": "%height%", "batch_size": 1}}}
+
+    def build(self, template, aspect_ratio=None, megapixels=None, **kw):
+        real = imagegen.db.IMAGEGEN_WORKFLOW
+        imagegen.db.IMAGEGEN_WORKFLOW = template
+        try:
+            return imagegen.build_workflow("hello", "", aspect_ratio=aspect_ratio,
+                                           megapixels=megapixels, **kw)
+        finally:
+            imagegen.db.IMAGEGEN_WORKFLOW = real
+
+    def test_picked_values_override_the_selector_node(self):
+        wf = self.build(dict(self.SELECTOR), aspect_ratio="16:9 (Widescreen)", megapixels=2.5)
+        self.assertEqual(wf["3"]["inputs"]["aspect_ratio"], "16:9 (Widescreen)")
+        self.assertEqual(wf["3"]["inputs"]["megapixels"], 2.5)
+
+    def test_aspect_only_leaves_megapixels_alone(self):
+        wf = self.build(dict(self.SELECTOR), aspect_ratio="3:4 (Portrait Standard)")
+        self.assertEqual(wf["3"]["inputs"]["aspect_ratio"], "3:4 (Portrait Standard)")
+        self.assertEqual(wf["3"]["inputs"]["megapixels"], 1.0)
+
+    def test_megapixels_only_leaves_aspect_alone(self):
+        wf = self.build(dict(self.SELECTOR), megapixels=0.5)
+        self.assertEqual(wf["3"]["inputs"]["aspect_ratio"], "1:1 (Square)")
+        self.assertEqual(wf["3"]["inputs"]["megapixels"], 0.5)
+
+    def test_no_picks_leave_the_selector_alone(self):
+        wf = self.build(dict(self.SELECTOR))
+        self.assertEqual(wf["3"]["inputs"]["aspect_ratio"], "1:1 (Square)")
+        self.assertEqual(wf["3"]["inputs"]["megapixels"], 1.0)
+
+    def test_other_classes_with_the_inputs_are_untouched(self):
+        tpl = {"8": {"class_type": "SomeOtherNode",
+                     "inputs": {"aspect_ratio": "keep.me", "megapixels": 9.0}}}
+        wf = self.build(tpl, aspect_ratio="16:9 (Widescreen)", megapixels=2.5)
+        self.assertEqual(wf["8"]["inputs"]["aspect_ratio"], "keep.me")
+        self.assertEqual(wf["8"]["inputs"]["megapixels"], 9.0)
+
+    def test_no_selector_node_computes_width_height(self):
+        # 16:9 at 1.0 MP -> sqrt(1e6 * 16/9) = 1333.3 -> nearest 8 = 1336
+        #                  sqrt(1e6 * 9/16) = 750.0 -> nearest 8 = 752
+        wf = self.build(dict(self.LATENT), aspect_ratio="16:9 (Widescreen)", megapixels=1.0)
+        self.assertEqual(wf["5"]["inputs"]["width"], 1336)
+        self.assertEqual(wf["5"]["inputs"]["height"], 752)
+
+    def test_square_one_megapixel_is_1000(self):
+        wf = self.build(dict(self.LATENT), aspect_ratio="1:1 (Square)", megapixels=1.0)
+        self.assertEqual(wf["5"]["inputs"]["width"], 1000)
+        self.assertEqual(wf["5"]["inputs"]["height"], 1000)
+
+    def test_unparsable_aspect_falls_back_to_square(self):
+        wf = self.build(dict(self.LATENT), aspect_ratio="banana", megapixels=1.0)
+        self.assertEqual(wf["5"]["inputs"]["width"], 1000)
+        self.assertEqual(wf["5"]["inputs"]["height"], 1000)
+
+    def test_explicit_width_height_win_when_no_picks(self):
+        wf = self.build(dict(self.LATENT), width=768, height=512)
+        self.assertEqual(wf["5"]["inputs"]["width"], 768)
+        self.assertEqual(wf["5"]["inputs"]["height"], 512)
+
+    def test_picks_beat_explicit_width_height(self):
+        wf = self.build(dict(self.LATENT), aspect_ratio="1:1 (Square)", megapixels=1.0,
+                        width=768, height=512)
+        self.assertEqual(wf["5"]["inputs"]["width"], 1000)
+        self.assertEqual(wf["5"]["inputs"]["height"], 1000)
 
 
 if __name__ == "__main__":

@@ -11,6 +11,7 @@ ComfyUI API flow:
 """
 import asyncio
 import json
+import math
 import re
 import time
 import uuid
@@ -124,12 +125,19 @@ def combo_values(object_info: dict, class_name: str, field: str) -> list:
     """Extract a combobox's allowed values from a ComfyUI /object_info payload.
 
     A combo is a one-item array inside the input spec: spec[0] is the list
-    of values. Typed inputs (spec[0] is a string like "INT") return []."""
+    of values. Newer ComfyUI reports ["COMBO", {..., "options": [...]}]
+    instead — accept that shape too. Typed inputs (spec[0] is a string
+    like "INT" with no options list) return []."""
     node = object_info.get(class_name) or {}
     for group in ("required", "optional"):
         spec = (node.get("input") or {}).get(group, {}).get(field)
-        if isinstance(spec, list) and spec and isinstance(spec[0], list):
-            return list(spec[0])
+        if isinstance(spec, list) and spec:
+            if isinstance(spec[0], list):
+                return list(spec[0])
+            if isinstance(spec[0], str) and len(spec) > 1 and isinstance(spec[1], dict):
+                opts = spec[1].get("options")
+                if isinstance(opts, list):
+                    return list(opts)
     return []
 
 
@@ -239,10 +247,41 @@ def list_gallery_images(session_id: int | None = None,
     return images
 
 
+def _parse_aspect(value) -> float | None:
+    """'16:9 (Widescreen)' / '16:9' -> 16/9; anything unrecognisable -> None."""
+    if not value:
+        return None
+    m = re.match(r"\s*(\d+(?:\.\d+)?)\s*:\s*(\d+(?:\.\d+)?)", str(value))
+    if not m:
+        return None
+    a, b = float(m.group(1)), float(m.group(2))
+    return (a / b) if b else None
+
+
+def _dims_from_resolution(aspect_ratio, megapixels) -> tuple[int, int]:
+    """Width/height from an aspect-ratio pick and a megapixel target, rounded
+    to the nearest multiple of 8 — the Resolution Selector node's math
+    (with its default multiple of 8), for workflows without the node."""
+    ratio = _parse_aspect(aspect_ratio) or 1.0
+    try:
+        mp = float(megapixels)
+    except (TypeError, ValueError):
+        mp = 1.0
+    if mp <= 0:
+        mp = 1.0
+    area = mp * 1_000_000.0
+    w = math.sqrt(area * ratio)
+    h = math.sqrt(area / ratio)
+    to8 = lambda v: max(8, int(v / 8 + 0.5) * 8)  # nearest multiple, halves up
+    return to8(w), to8(h)
+
+
 def build_workflow(prompt_text: str, negative_prompt: str = "", seed: int | None = None,
                    width: int | None = None, height: int | None = None,
                    seed_val=None, workflow_name: str | None = None,
-                   face_model: str | None = None) -> dict:
+                   face_model: str | None = None,
+                   aspect_ratio: str | None = None,
+                   megapixels=None) -> dict:
     """Assemble the ComfyUI workflow (custom template or default).
 
     String placeholders (%positive% / %negative%) are substituted with a
@@ -266,9 +305,17 @@ def build_workflow(prompt_text: str, negative_prompt: str = "", seed: int | None
         named = presets.get(workflow_name)
         if isinstance(named, dict):
             template = named
+    # Resolution picks (aspect_ratio + megapixels) drive the Resolution
+    # Selector node when the workflow has one; either way the effective
+    # dimensions below reflect them so %width%/%height% stay consistent.
+    if aspect_ratio or megapixels is not None:
+        eff_w, eff_h = _dims_from_resolution(aspect_ratio, megapixels)
+    else:
+        eff_w = width if width is not None else db.IMAGEGEN_WIDTH
+        eff_h = height if height is not None else db.IMAGEGEN_HEIGHT
     if not (template and isinstance(template, dict)):
         return _default_workflow(prompt_text, negative_prompt or db.IMAGEGEN_NEGATIVE,
-                                 seed=seed, width=width, height=height)
+                                 seed=seed, width=eff_w, height=eff_h)
     # Serialize → replace → parse so placeholders can appear anywhere.
     neg_text = negative_prompt or db.IMAGEGEN_NEGATIVE or "bad quality, low resolution, blurry"
     string_replacements = {
@@ -277,8 +324,8 @@ def build_workflow(prompt_text: str, negative_prompt: str = "", seed: int | None
         "%face_model%": face_model or "none",
     }
     numeric_replacements = {
-        "%width%": width if width is not None else db.IMAGEGEN_WIDTH,
-        "%height%": height if height is not None else db.IMAGEGEN_HEIGHT,
+        "%width%": eff_w,
+        "%height%": eff_h,
         "%steps%": db.IMAGEGEN_STEPS,
         "%cfg%": db.IMAGEGEN_CFG_SCALE,
         "%seed%": seed_val,
@@ -301,10 +348,24 @@ def build_workflow(prompt_text: str, negative_prompt: str = "", seed: int | None
                 ins = node.get("inputs")
                 if isinstance(ins, dict) and "face_model" in ins:
                     ins["face_model"] = face_model
+    # the size controls drive the Resolution Selector node — targeted by
+    # node class so other nodes' aspect_ratio/megapixels are never touched
+    if aspect_ratio or megapixels is not None:
+        for node in workflow.values():
+            if isinstance(node, dict) and node.get("class_type") == "ResolutionSelector":
+                ins = node.get("inputs")
+                if isinstance(ins, dict):
+                    if aspect_ratio and "aspect_ratio" in ins:
+                        ins["aspect_ratio"] = aspect_ratio
+                    if megapixels is not None and "megapixels" in ins:
+                        try:
+                            ins["megapixels"] = float(megapixels)
+                        except (TypeError, ValueError):
+                            pass
     return workflow
 
 
-async def generate_image(prompt_text: str, negative_prompt: str = "", seed: int | None = None, width: int | None = None, height: int | None = None, session_id: int | None = None, workflow_name: str | None = None, face_model: str | None = None) -> dict:
+async def generate_image(prompt_text: str, negative_prompt: str = "", seed: int | None = None, width: int | None = None, height: int | None = None, session_id: int | None = None, workflow_name: str | None = None, face_model: str | None = None, aspect_ratio: str | None = None, megapixels=None) -> dict:
     """
     Call ComfyUI to generate an image from a text prompt.
     Returns dict with:
@@ -321,7 +382,8 @@ async def generate_image(prompt_text: str, negative_prompt: str = "", seed: int 
     seed_val = _resolve_seed(seed)
     workflow = build_workflow(prompt_text, negative_prompt, seed=seed,
                               width=width, height=height, seed_val=seed_val,
-                              workflow_name=workflow_name, face_model=face_model)
+                              workflow_name=workflow_name, face_model=face_model,
+                              aspect_ratio=aspect_ratio, megapixels=megapixels)
 
     try:
         async with httpx.AsyncClient(timeout=30) as client:
@@ -860,11 +922,19 @@ async def api_generate_image(request: Request):
             seed_override = None
 
     try:
+        _mp = body.get("megapixels")
+        if _mp is not None:
+            try:
+                _mp = float(_mp)
+            except (TypeError, ValueError):
+                _mp = None
         result = await generate_image(prompt_text, negative, seed=seed_override,
                                       width=body.get("width"), height=body.get("height"),
                                       session_id=body.get("session_id"),
                                       workflow_name=body.get("workflow_name") or None,
-                                      face_model=body.get("face_model") or None)
+                                      face_model=body.get("face_model") or None,
+                                      aspect_ratio=body.get("aspect_ratio") or None,
+                                      megapixels=_mp)
     except Exception as e:
         # a crash here used to escape as Uvicorn's plain-text 500 and the
         # frontend died on JSON.parse("Internal Server Error")
