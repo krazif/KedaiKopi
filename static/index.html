@@ -1367,7 +1367,7 @@ header .status.connected { color:var(--green); }
     </div>
     <div class="gen-body" style="flex-direction:column;gap:12px;padding:16px">
       <div id="genSceneStatus" style="font-size:12px;color:var(--text-dim);min-height:16px"></div>
-      <textarea id="genScenePrompt" placeholder="Describe the scene to generate..." style="width:100%;min-height:150px;background:var(--bg);border:1px solid var(--border);border-radius:6px;color:var(--text);padding:8px 10px;font-size:13px;line-height:1.5;resize:vertical"></textarea>
+      <textarea id="genScenePrompt" placeholder="Describe the scene to generate..." style="width:100%;height:min(42vh,460px);min-height:220px;background:var(--bg);border:1px solid var(--border);border-radius:6px;color:var(--text);padding:8px 10px;font-size:13px;line-height:1.5;resize:vertical"></textarea>
       <div style="display:flex;gap:8px;align-items:center">
         <input type="text" id="genSceneNegative" placeholder="Negative prompt (optional)" style="flex:1;font-size:12px;padding:4px 8px;border-radius:4px;border:1px solid var(--border);background:var(--surface2);color:var(--text)">
       </div>
@@ -1390,13 +1390,11 @@ header .status.connected { color:var(--green); }
       </div>
       <div style="display:flex;gap:8px;align-items:center">
         <label style="font-size:12px;white-space:nowrap">Workflow</label>
-        <select id="genSceneWorkflow" style="flex:1;font-size:12px;padding:4px 8px;border-radius:4px;border:1px solid var(--border);background:var(--surface2);color:var(--text)">
+        <select id="genSceneWorkflow" style="flex:1;min-width:0;font-size:12px;padding:4px 8px;border-radius:4px;border:1px solid var(--border);background:var(--surface2);color:var(--text)">
           <option value="" selected>⚙ Default (settings)</option>
         </select>
-      </div>
-      <div style="display:flex;gap:8px;align-items:center">
         <label style="font-size:12px;white-space:nowrap">Face</label>
-        <select id="genSceneFace" title="ReActor face model (loaded live from ComfyUI)" style="flex:1;font-size:12px;padding:4px 8px;border-radius:4px;border:1px solid var(--border);background:var(--surface2);color:var(--text)">
+        <select id="genSceneFace" title="ReActor face model (loaded live from ComfyUI)" style="flex:1;min-width:0;font-size:12px;padding:4px 8px;border-radius:4px;border:1px solid var(--border);background:var(--surface2);color:var(--text)">
           <option value="" selected>⚙ Workflow default</option>
         </select>
       </div>
@@ -1436,7 +1434,7 @@ header .status.connected { color:var(--green); }
           <button class="btn-reset" id="genSceneGalleryScopeBtn" onclick="toggleGalleryScope()" style="font-size:11px;padding:2px 8px">Show all</button>
           <span id="genSceneGalleryCount" style="font-size:11px;color:var(--text-dim)"></span>
         </div>
-        <div id="genSceneGallery" style="min-height:200px;max-height:min(46vh,560px);overflow-y:auto;border:1px solid var(--border);border-radius:6px;padding:8px;background:var(--bg)"></div>
+        <div id="genSceneGallery" style="min-height:110px;max-height:min(22vh,260px);overflow-y:auto;border:1px solid var(--border);border-radius:6px;padding:8px;background:var(--bg)"></div>
       </div>
     </div>
   </div>
