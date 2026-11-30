@@ -32,7 +32,8 @@ function openGenerateSceneModal() {
   if (tokSel) tokSel.value = (typeof rpImageTokenCap !== 'undefined' && rpImageTokenCap) ? rpImageTokenCap : '512';
   const styleSel = document.getElementById('genSceneStyle');
   if (styleSel) styleSel.value = (typeof rpImagePromptStyle !== 'undefined' && rpImagePromptStyle) ? rpImagePromptStyle : 'prose';
-  doAutogenPrompt();  // prefill with a full MOSS caption (old concat is gone)
+  // no auto-prefill (Razif): opening the window must not spend an LLM
+  // call — the ✨ Autogen button is there when he wants a caption.
   loadWorkflowChoices();
   loadFaceModelChoices();
   galleryShowAll = false;   // reopening: back to the this-session default
