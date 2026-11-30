@@ -511,6 +511,7 @@ async function doGenerateScene() {
     btn.textContent = 'Generate';
     // Show regenerate button after successful generation
     document.getElementById('genSceneRegenBtn').style.display = '';
+    document.getElementById('genSceneDeleteBtn').style.display = '';
   } catch (err) {
     statusEl.textContent = '✗ Error: ' + err.message;
     btn.disabled = false;
@@ -649,6 +650,29 @@ async function sendPreviewedToBackground() {
 // Any image clicked in the Generate Scene window shows full size; click
 // or Esc closes. Backdrop is the app's dark theme, image fits the
 // viewport at natural size.
+// Delete the image currently shown in the preview — the just-generated
+// one, or whichever gallery/history thumb was last loaded into it.
+async function deletePreviewedImage() {
+  const file = (lastPreviewedImage && lastPreviewedImage.filename) || null;
+  if (!file) return;
+  if (!confirm('Delete this image? This cannot be undone.')) return;
+  try {
+    const resp = await fetch('/api/images/' + encodeURIComponent(file), { method: 'DELETE' });
+    if (!resp.ok) return;
+    lastPreviewedImage = null;
+    document.getElementById('genScenePreviewWrap').style.display = 'none';
+    document.getElementById('genSceneInsertBtn').style.display = 'none';
+    document.getElementById('genSceneBgBtn').style.display = 'none';
+    document.getElementById('genSceneRegenBtn').style.display = 'none';
+    document.getElementById('genSceneDeleteBtn').style.display = 'none';
+    document.getElementById('genSceneStatus').textContent = 'Image deleted';
+    genSceneHistory = genSceneHistory.filter(h => h.image_path !== file);
+    renderGenSceneHistory();
+    loadImageGallery();
+  } catch (e) { /* leave the preview as it is */ }
+}
+
+
 function openFullSizePreview(src, title) {
   if (!src) return;
   closeFullSizePreview();
@@ -704,6 +728,7 @@ function previewGalleryImage(img) {
   document.getElementById('genSceneInsertBtn').style.display = '';
   document.getElementById('genSceneBgBtn').style.display = '';
   document.getElementById('genSceneRegenBtn').style.display = '';
+  document.getElementById('genSceneDeleteBtn').style.display = '';
 
   // Update status
   document.getElementById('genSceneStatus').textContent = '';
