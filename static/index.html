@@ -1358,7 +1358,7 @@ header .status.connected { color:var(--green); }
 <script src="/static/js/imagegen.js"></script>
 <!-- Generate Scene Modal Overlay -->
 <div class="gen-overlay show" id="genSceneOverlay" style="display:none">
-  <div class="gen-modal" style="max-width:min(1080px, 94vw); max-height:94vh">
+  <div class="gen-modal" style="width:min(1080px, 94vw); max-width:min(1080px, 94vw); height:94vh; max-height:94vh">
     <div class="gen-header">
       <h2>🎨 Generate Scene</h2>
       <span id="genSceneStatusDot" style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#666;margin-left:4px" title="ComfyUI status"></span>
@@ -1436,7 +1436,7 @@ header .status.connected { color:var(--green); }
           <button class="btn-reset" id="genSceneGalleryScopeBtn" onclick="toggleGalleryScope()" style="font-size:11px;padding:2px 8px">Show all</button>
           <span id="genSceneGalleryCount" style="font-size:11px;color:var(--text-dim)"></span>
         </div>
-        <div id="genSceneGallery" style="max-height:300px;overflow-y:auto;border:1px solid var(--border);border-radius:6px;padding:8px;background:var(--bg)"></div>
+        <div id="genSceneGallery" style="min-height:200px;max-height:min(46vh,560px);overflow-y:auto;border:1px solid var(--border);border-radius:6px;padding:8px;background:var(--bg)"></div>
       </div>
     </div>
   </div>
