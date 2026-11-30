@@ -418,7 +418,13 @@ def auto_img_system(word_target=None, token_cap=None, style=None) -> str:
     the ceiling). An explicit word_target stays authoritative.
 
     style: per-session image_prompt_style — "prose" (default) or
-    "tags"; unknown values fall back to prose."""
+    "tags"; unknown values fall back to prose.
+
+    Tags mode clamps to the era: SD1.5's CLIP encoder reads 77 tokens
+    (75 usable) and SDXL 77 per encoder tower, and ComfyUI truncates
+    silently past that — so the ceiling drops to 75 tokens and the word
+    target to 55 regardless of the Tokens selection. The clamp is
+    physics, not preference: it applies to explicit args too."""
     try:
         token_cap = int(token_cap)
     except (TypeError, ValueError):
@@ -429,8 +435,12 @@ def auto_img_system(word_target=None, token_cap=None, style=None) -> str:
         word_target = db.IMAGEGEN_CAPTION_WORDS
         if token_cap > 512:
             word_target = max(word_target, round(token_cap * 0.6))
+    tags = (style or "").strip().lower() == "tags"
+    if tags:
+        token_cap = min(token_cap, 75)
+        word_target = min(word_target, 55)
     text = AUTO_IMG_SYSTEM
-    if (style or "").strip().lower() == "tags":
+    if tags:
         text = _apply_tags_style(text)
     return text.replace("{words}", str(word_target)).replace("{tokens}", str(token_cap))
 

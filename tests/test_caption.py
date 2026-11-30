@@ -195,7 +195,9 @@ class TestPromptStyle(unittest.TestCase):
         self.assertNotIn("FINISHED IMAGES", sysp)
 
     def test_tags_keeps_the_ceiling_phrase_for_the_probe(self):
-        self.assertIn("the 512-token ceiling", imagegen.auto_img_system(style="tags"))
+        # the mock probe parses "the NNNN-token ceiling" — the number is
+        # the era clamp (75), pinned by the clamp tests
+        self.assertIn("-token ceiling", imagegen.auto_img_system(style="tags"))
 
     def test_tags_allows_quality_boosters_prose_bans_them(self):
         self.assertIn("best quality", imagegen.auto_img_system(style="tags"))
@@ -203,6 +205,31 @@ class TestPromptStyle(unittest.TestCase):
 
     def test_unknown_style_falls_back_to_prose(self):
         self.assertIn("one paragraph", imagegen.auto_img_system(style="yaml"))
+
+    def test_tags_clamps_the_ceiling_to_the_clip_window(self):
+        """SD1.5 reads 77 tokens (75 usable); SDXL 77 per encoder. A tags
+        caption past that dies unread — the era clamps the ceiling."""
+        sysp = imagegen.auto_img_system(style="tags")
+        self.assertIn("the 75-token ceiling", sysp)
+        self.assertNotIn("the 512-token ceiling", sysp)
+
+    def test_tags_clamps_even_with_a_bigger_selection(self):
+        sysp = imagegen.auto_img_system(token_cap=4096, style="tags")
+        self.assertIn("the 75-token ceiling", sysp)
+
+    def test_tags_clamps_the_word_target(self):
+        self.assertIn("target 55 words", imagegen.auto_img_system(style="tags"))
+
+    def test_tags_clamps_an_explicit_word_target_too(self):
+        """The window is physics, not preference — an explicit larger
+        target still gets clamped in tags mode."""
+        self.assertIn("target 55 words",
+                      imagegen.auto_img_system(word_target=250, style="tags"))
+
+    def test_prose_ceiling_untouched(self):
+        self.assertIn("the 512-token ceiling", imagegen.auto_img_system())
+        self.assertIn(f"target {db.IMAGEGEN_CAPTION_WORDS} words",
+                      imagegen.auto_img_system())
 
     def test_tags_stays_compact(self):
         self.assertLess(len(imagegen.auto_img_system(style="tags").split()), 420)
