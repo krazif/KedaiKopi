@@ -1358,7 +1358,7 @@ header .status.connected { color:var(--green); }
 <script src="/static/js/imagegen.js"></script>
 <!-- Generate Scene Modal Overlay -->
 <div class="gen-overlay show" id="genSceneOverlay" style="display:none">
-  <div class="gen-modal" style="max-width:640px">
+  <div class="gen-modal" style="max-width:min(1080px, 94vw); max-height:94vh">
     <div class="gen-header">
       <h2>🎨 Generate Scene</h2>
       <span id="genSceneStatusDot" style="display:inline-block;width:8px;height:8px;border-radius:50%;background:#666;margin-left:4px" title="ComfyUI status"></span>
@@ -1367,7 +1367,7 @@ header .status.connected { color:var(--green); }
     </div>
     <div class="gen-body" style="flex-direction:column;gap:12px;padding:16px">
       <div id="genSceneStatus" style="font-size:12px;color:var(--text-dim);min-height:16px"></div>
-      <textarea id="genScenePrompt" placeholder="Describe the scene to generate..." style="width:100%;min-height:120px;background:var(--bg);border:1px solid var(--border);border-radius:6px;color:var(--text);padding:8px 10px;font-size:13px;line-height:1.5;resize:vertical"></textarea>
+      <textarea id="genScenePrompt" placeholder="Describe the scene to generate..." style="width:100%;min-height:150px;background:var(--bg);border:1px solid var(--border);border-radius:6px;color:var(--text);padding:8px 10px;font-size:13px;line-height:1.5;resize:vertical"></textarea>
       <div style="display:flex;gap:8px;align-items:center">
         <input type="text" id="genSceneNegative" placeholder="Negative prompt (optional)" style="flex:1;font-size:12px;padding:4px 8px;border-radius:4px;border:1px solid var(--border);background:var(--surface2);color:var(--text)">
       </div>
