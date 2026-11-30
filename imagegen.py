@@ -165,11 +165,35 @@ def save_generated_image(content: bytes, ext: str, prompt_text: str,
     return safe_name
 
 
-def list_gallery_images(session_id: int | None = None) -> list[dict]:
+def set_image_starred(filename: str, starred: bool) -> bool:
+    """Flag an image as starred (a favourite) in its sidecar metadata.
+
+    Stored beside prompt/seed so it needs no schema migration and travels
+    with the image. Returns False when the image does not exist."""
+    safe = Path(filename).name
+    path = db.UPLOAD_DIR / safe
+    if not path.exists():
+        return False
+    meta_path = db.UPLOAD_DIR / (safe + ".json")
+    meta = {}
+    if meta_path.exists():
+        try:
+            meta = json.loads(meta_path.read_text())
+        except Exception:
+            meta = {}
+    meta["starred"] = bool(starred)
+    meta_path.write_text(json.dumps(meta, ensure_ascii=False))
+    return True
+
+
+def list_gallery_images(session_id: int | None = None,
+                        starred: bool | None = None) -> list[dict]:
     """List gallery images (files + sidecar metadata) in UPLOAD_DIR.
 
     session_id=None → every image (including ones with no session
-    attribution); session_id=N → only images generated in session N."""
+    attribution); session_id=N → only images generated in session N.
+    starred=True → only starred favourites; None → no star filter. The
+    two filters compose."""
     images = []
     if not db.UPLOAD_DIR.exists():
         return images
@@ -189,6 +213,7 @@ def list_gallery_images(session_id: int | None = None) -> list[dict]:
             "width": None,
             "height": None,
             "session_id": None,
+            "starred": False,
         }
         meta_file = db.UPLOAD_DIR / (f.name + ".json")
         if meta_file.exists():
@@ -201,10 +226,13 @@ def list_gallery_images(session_id: int | None = None) -> list[dict]:
                     "width": meta.get("width"),
                     "height": meta.get("height"),
                     "session_id": meta.get("session_id"),
+                    "starred": bool(meta.get("starred")),
                 })
             except Exception:
                 pass
         if session_id is not None and img["session_id"] != session_id:
+            continue
+        if starred is not None and bool(img["starred"]) != bool(starred):
             continue
         images.append(img)
     images.sort(key=lambda x: x["mtime"], reverse=True)

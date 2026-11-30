@@ -1431,6 +1431,7 @@ header .status.connected { color:var(--green); }
         <div style="display:flex;align-items:center;gap:8px;margin-bottom:6px">
           <span style="font-size:11px;color:var(--text-dim)">Gallery</span>
           <button class="btn-reset" onclick="loadImageGallery()" style="font-size:11px;padding:2px 8px">↻ Refresh</button>
+          <button class="btn-reset" id="genSceneGalleryStarBtn" onclick="toggleGalleryStarred()" title="Show only starred favourites" style="font-size:11px;padding:2px 8px">⭐ Starred</button>
           <button class="btn-reset" id="genSceneGalleryScopeBtn" onclick="toggleGalleryScope()" style="font-size:11px;padding:2px 8px">Show all</button>
           <span id="genSceneGalleryCount" style="font-size:11px;color:var(--text-dim)"></span>
         </div>

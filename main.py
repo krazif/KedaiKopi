@@ -10,7 +10,7 @@ from fastapi.staticfiles import StaticFiles
 import db
 from rp import router as rp_router
 from imagegen import router as imagegen_router
-from imagegen import list_gallery_images
+from imagegen import list_gallery_images, set_image_starred
 from library import router as library_router
 
 ALLOWED_BG_TYPES = {"image/png", "image/jpeg", "image/gif", "image/webp"}
@@ -116,7 +116,8 @@ async def api_list_images(request: Request):
     """List gallery images with sidecar metadata.
 
     ?session_id=N → only images generated in that session (gallery scoping
-    Razif asked for); no param → every image, including unattributed ones."""
+    Razif asked for); no param → every image, including unattributed ones.
+    ?starred=1 → only starred favourites (composes with the session filter)."""
     raw = request.query_params.get("session_id")
     session_id = None
     if raw not in (None, ""):
@@ -124,7 +125,25 @@ async def api_list_images(request: Request):
             session_id = int(raw)
         except (ValueError, TypeError):
             session_id = None
-    return JSONResponse({"images": list_gallery_images(session_id)})
+    raw_star = request.query_params.get("starred")
+    starred = None
+    if raw_star not in (None, ""):
+        starred = raw_star not in ("0", "false", "False")
+    return JSONResponse({"images": list_gallery_images(session_id, starred=starred)})
+
+
+@app.post("/api/images/{filename}/star")
+async def api_star_image(filename: str, request: Request):
+    """Star/unstar a gallery image. Body: {"starred": true|false}."""
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    starred = bool((body or {}).get("starred"))
+    ok = set_image_starred(filename, starred)
+    if not ok:
+        return JSONResponse({"success": False, "error": "Image not found"}, status_code=404)
+    return JSONResponse({"success": True, "starred": starred})
 
 
 @app.delete("/api/images/{filename}")

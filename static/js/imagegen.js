@@ -227,7 +227,13 @@ let galleryImages = [];
 let galleryPage = 0;
 const GALLERY_PAGE_SIZE = 50;
 
-let galleryShowAll = false;   // "Show all" toggle — defaults to this-session scope
+let galleryShowAll = false;     // "Show all" toggle — defaults to this-session scope
+let galleryStarredOnly = false; // "⭐ Starred" toggle — favourites only
+
+function toggleGalleryStarred() {
+  galleryStarredOnly = !galleryStarredOnly;
+  loadImageGallery();
+}
 
 function toggleGalleryScope() {
   // without a session everything is showing already — the click just
@@ -245,8 +251,11 @@ async function loadImageGallery() {
     // gallery scoping: a session is open → only its images (unless
     // "Show all" is on); none selected → everything
     const inSession = (typeof rpActiveSessionId !== 'undefined' && rpActiveSessionId);
-    const scoped = (inSession && !galleryShowAll) ? '?session_id=' + rpActiveSessionId : '';
-    const resp = await fetch('/api/images' + scoped);
+    const params = new URLSearchParams();
+    if (inSession && !galleryShowAll) params.set('session_id', rpActiveSessionId);
+    if (galleryStarredOnly) params.set('starred', '1');
+    const qs = params.toString();
+    const resp = await fetch('/api/images' + (qs ? '?' + qs : ''));
     const data = await resp.json();
     galleryImages = data.images || [];
     galleryPage = 0;
@@ -280,6 +289,12 @@ function renderImageGallery() {
   if (scopeBtn) {
     // always shown (Razif) — label flips only while a session scope is on
     scopeBtn.textContent = (inSession && galleryShowAll) ? 'This session' : 'Show all';
+  }
+  const starBtn = document.getElementById('genSceneGalleryStarBtn');
+  if (starBtn) {
+    starBtn.style.fontWeight = galleryStarredOnly ? 'bold' : '';
+    starBtn.style.color = galleryStarredOnly ? '#f5c542' : '';
+    starBtn.title = galleryStarredOnly ? 'Showing starred favourites only — click to show all' : 'Show only starred favourites';
   }
 
   // Slice current page
@@ -315,6 +330,31 @@ function renderImageGallery() {
         previewGalleryImage(img);
         openFullSizePreview(apiBase + encodeURIComponent(img.filename), img.filename);
       };
+      // Star: always visible when starred (so favourites read at a glance),
+      // otherwise revealed on hover like the delete button — keeps the grid
+      // uncluttered when nothing is starred.
+      const starBtn = document.createElement('button');
+      const isStarred = !!img.starred;
+      starBtn.textContent = isStarred ? '\u2605' : '\u2606';
+      starBtn.title = isStarred ? 'Unstar this image' : 'Star this image';
+      starBtn.style.cssText = 'position:absolute;top:-4px;left:-4px;width:18px;height:18px;border-radius:50%;' +
+        'border:1px solid var(--border);background:var(--surface2);font-size:12px;line-height:1;cursor:pointer;padding:0;' +
+        (isStarred ? 'color:#f5c542;display:block' : 'color:var(--text-dim);display:none');
+      starBtn.onclick = async (e) => {
+        e.stopPropagation();
+        const next = !img.starred;
+        try {
+          const r = await fetch('/api/images/' + encodeURIComponent(img.filename) + '/star', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ starred: next }),
+          });
+          const j = await r.json().catch(() => ({}));
+          if (j.success) {
+            img.starred = next;
+            renderImageGallery();
+          }
+        } catch (err) { /* leave the star as it was */ }
+      };
       const delBtn = document.createElement('button');
       delBtn.textContent = '×';
       delBtn.style.cssText = 'position:absolute;top:-4px;right:-4px;width:18px;height:18px;border-radius:50%;border:1px solid var(--border);background:var(--surface2);color:var(--text-dim);font-size:13px;line-height:1;cursor:pointer;display:none;padding:0';
@@ -339,9 +379,16 @@ function renderImageGallery() {
           }
         } catch (e) { console.error('Delete failed:', e); }
       };
-      thumb.onmouseenter = () => { delBtn.style.display = 'block'; };
-      thumb.onmouseleave = () => { delBtn.style.display = 'none'; };
+      thumb.onmouseenter = () => {
+        delBtn.style.display = 'block';
+        if (!isStarred) starBtn.style.display = 'block';
+      };
+      thumb.onmouseleave = () => {
+        delBtn.style.display = 'none';
+        if (!isStarred) starBtn.style.display = 'none';
+      };
       thumb.appendChild(imgEl);
+      thumb.appendChild(starBtn);
       thumb.appendChild(delBtn);
       row.appendChild(thumb);
     });
