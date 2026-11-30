@@ -1367,6 +1367,24 @@ header .status.connected { color:var(--green); }
     </div>
     <div class="gen-body" style="flex-direction:column;gap:12px;padding:16px">
       <div id="genSceneStatus" style="font-size:12px;color:var(--text-dim);min-height:16px"></div>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+        <select id="genScenePov" onchange="rpUpdateSetting('image_pov', this.value)" title="Camera: whose eyes the image is seen from" style="font-size:12px;padding:4px 8px;border-radius:4px;border:1px solid var(--border);background:var(--surface2);color:var(--text)">
+          <option value="auto">POV: Auto (chat decides)</option>
+          <option value="user">POV: My eyes (first person)</option>
+        </select>
+        <select id="genSceneTokens" onchange="rpUpdateSetting('image_token_cap', this.value)" title="Caption output ceiling in tokens" style="font-size:12px;padding:4px 8px;border-radius:4px;border:1px solid var(--border);background:var(--surface2);color:var(--text)">
+          <option value="512">Tokens: 512</option>
+          <option value="1024">Tokens: 1024</option>
+          <option value="2048">Tokens: 2048</option>
+          <option value="4096">Tokens: 4096</option>
+        </select>
+        <select id="genSceneStyle" onchange="rpUpdateSetting('image_prompt_style', this.value)" title="Prompt style: prose for modern caption-trained models (Krea2/MOSS-Image), tags for SD1.5/SDXL" style="font-size:12px;padding:4px 8px;border-radius:4px;border:1px solid var(--border);background:var(--surface2);color:var(--text)">
+          <option value="prose">Style: Prose</option>
+          <option value="tags">Style: Tags (SD1.5/SDXL)</option>
+        </select>
+        <button class="btn-reset" id="genSceneAutogenBtn" onclick="doAutogenPrompt()" style="font-size:12px;padding:6px 12px">✨ Autogen</button>
+        <button class="btn-reset" onclick="autoFillGenScenePrompt()" style="font-size:12px;padding:6px 12px">↻ Auto-fill</button>
+      </div>
       <textarea id="genScenePrompt" placeholder="Describe the scene to generate..." style="width:100%;height:min(42vh,460px);min-height:220px;background:var(--bg);border:1px solid var(--border);border-radius:6px;color:var(--text);padding:8px 10px;font-size:13px;line-height:1.5;resize:vertical"></textarea>
       <div style="display:flex;gap:8px;align-items:center">
         <input type="text" id="genSceneNegative" placeholder="Negative prompt (optional)" style="flex:1;font-size:12px;padding:4px 8px;border-radius:4px;border:1px solid var(--border);background:var(--surface2);color:var(--text)">
@@ -1404,22 +1422,6 @@ header .status.connected { color:var(--green); }
         </select>
       </div>
       <div class="gen-actions" style="display:flex;gap:8px;justify-content:flex-end">
-        <select id="genScenePov" onchange="rpUpdateSetting('image_pov', this.value)" title="Camera: whose eyes the image is seen from" style="font-size:12px;padding:4px 8px;border-radius:4px;border:1px solid var(--border);background:var(--surface2);color:var(--text)">
-          <option value="auto">POV: Auto (chat decides)</option>
-          <option value="user">POV: My eyes (first person)</option>
-        </select>
-        <select id="genSceneTokens" onchange="rpUpdateSetting('image_token_cap', this.value)" title="Caption output ceiling in tokens" style="font-size:12px;padding:4px 8px;border-radius:4px;border:1px solid var(--border);background:var(--surface2);color:var(--text)">
-          <option value="512">Tokens: 512</option>
-          <option value="1024">Tokens: 1024</option>
-          <option value="2048">Tokens: 2048</option>
-          <option value="4096">Tokens: 4096</option>
-        </select>
-        <select id="genSceneStyle" onchange="rpUpdateSetting('image_prompt_style', this.value)" title="Prompt style: prose for modern caption-trained models (Krea2/MOSS-Image), tags for SD1.5/SDXL" style="font-size:12px;padding:4px 8px;border-radius:4px;border:1px solid var(--border);background:var(--surface2);color:var(--text)">
-          <option value="prose">Style: Prose</option>
-          <option value="tags">Style: Tags (SD1.5/SDXL)</option>
-        </select>
-        <button class="btn-reset" id="genSceneAutogenBtn" onclick="doAutogenPrompt()" style="font-size:12px;padding:6px 12px">✨ Autogen</button>
-        <button class="btn-reset" onclick="autoFillGenScenePrompt()" style="font-size:12px;padding:6px 12px">↻ Auto-fill</button>
         <button class="btn-send" id="genSceneBtn" onclick="doGenerateScene()" style="font-size:13px;padding:8px 20px">Generate</button>
         <button class="btn-reset" id="genSceneRegenBtn" onclick="doRegenerateScene()" style="font-size:13px;padding:8px 16px;display:none">↻ Regenerate</button>
         <button class="btn-reset" id="genSceneInsertBtn" onclick="insertPreviewedToChat()" style="font-size:13px;padding:8px 16px;display:none">⬇ Insert to Chat</button>
