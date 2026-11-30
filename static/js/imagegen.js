@@ -503,7 +503,8 @@ async function doGenerateScene() {
     document.getElementById('genScenePreviewWrap').style.display = 'block';
 
     // Set as previewed image (no auto-insert to chat)
-    lastPreviewedImage = { filename: j.image_path, prompt: promptText, seed: j.seed };
+    lastPreviewedImage = { filename: j.image_path, prompt: promptText, seed: j.seed, starred: false };
+    updateGenSceneStarBtn();
     document.getElementById('genSceneInsertBtn').style.display = '';
     document.getElementById('genSceneBgBtn').style.display = '';
 
@@ -512,6 +513,7 @@ async function doGenerateScene() {
     // Show regenerate button after successful generation
     document.getElementById('genSceneRegenBtn').style.display = '';
     document.getElementById('genSceneDeleteBtn').style.display = '';
+    document.getElementById('genSceneStarBtn').style.display = '';
   } catch (err) {
     statusEl.textContent = '✗ Error: ' + err.message;
     btn.disabled = false;
@@ -575,7 +577,8 @@ async function doRegenerateScene() {
     document.getElementById('genScenePreviewWrap').style.display = 'block';
 
     // Set as previewed image (no auto-insert to chat)
-    lastPreviewedImage = { filename: j.image_path, prompt: promptText, seed: j.seed };
+    lastPreviewedImage = { filename: j.image_path, prompt: promptText, seed: j.seed, starred: false };
+    updateGenSceneStarBtn();
     document.getElementById('genSceneInsertBtn').style.display = '';
     document.getElementById('genSceneBgBtn').style.display = '';
 
@@ -650,6 +653,36 @@ async function sendPreviewedToBackground() {
 // Any image clicked in the Generate Scene window shows full size; click
 // or Esc closes. Backdrop is the app's dark theme, image fits the
 // viewport at natural size.
+// Star toggle for the image in the preview — the same favourite flag the
+// gallery thumbs use, so a starred generation shows in "⭐ Starred".
+function updateGenSceneStarBtn() {
+  const btn = document.getElementById('genSceneStarBtn');
+  if (!btn) return;
+  const starred = !!(lastPreviewedImage && lastPreviewedImage.starred);
+  btn.textContent = starred ? '★ Starred' : '☆ Star';
+  btn.style.color = starred ? '#f5c542' : '';
+  btn.title = starred ? 'Unstar this image' : 'Star this image as a favourite';
+}
+
+async function togglePreviewedStar() {
+  const file = (lastPreviewedImage && lastPreviewedImage.filename) || null;
+  if (!file) return;
+  const next = !lastPreviewedImage.starred;
+  try {
+    const r = await fetch('/api/images/' + encodeURIComponent(file) + '/star', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ starred: next }),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (j.success) {
+      lastPreviewedImage.starred = next;
+      updateGenSceneStarBtn();
+      loadImageGallery();   // the thumb's star glyph must follow
+    }
+  } catch (e) { /* leave the star as it was */ }
+}
+
+
 // Delete the image currently shown in the preview — the just-generated
 // one, or whichever gallery/history thumb was last loaded into it.
 async function deletePreviewedImage() {
@@ -665,6 +698,7 @@ async function deletePreviewedImage() {
     document.getElementById('genSceneBgBtn').style.display = 'none';
     document.getElementById('genSceneRegenBtn').style.display = 'none';
     document.getElementById('genSceneDeleteBtn').style.display = 'none';
+    document.getElementById('genSceneStarBtn').style.display = 'none';
     document.getElementById('genSceneStatus').textContent = 'Image deleted';
     genSceneHistory = genSceneHistory.filter(h => h.image_path !== file);
     renderGenSceneHistory();
@@ -724,11 +758,13 @@ function previewGalleryImage(img) {
   document.getElementById('genScenePreviewWrap').style.display = 'block';
 
   // Set as last previewed image
-  lastPreviewedImage = { filename: img.filename, prompt: img.prompt || '', seed: img.seed };
+  lastPreviewedImage = { filename: img.filename, prompt: img.prompt || '', seed: img.seed, starred: !!img.starred };
+  updateGenSceneStarBtn();
   document.getElementById('genSceneInsertBtn').style.display = '';
   document.getElementById('genSceneBgBtn').style.display = '';
   document.getElementById('genSceneRegenBtn').style.display = '';
   document.getElementById('genSceneDeleteBtn').style.display = '';
+  document.getElementById('genSceneStarBtn').style.display = '';
 
   // Update status
   document.getElementById('genSceneStatus').textContent = '';
