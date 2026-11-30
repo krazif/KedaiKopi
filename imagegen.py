@@ -369,13 +369,56 @@ Writing the caption:
 TOKEN_CAPS = (512, 1024, 2048, 4096)
 
 
-def auto_img_system(word_target=None, token_cap=None) -> str:
+# Prompt styles: prose is the finished-image caption style the modern
+# encoders (Krea2 / MOSS-Image class) want; tags is the comma-separated
+# front-loaded style SD1.5/SDXL-era CLIP encoders read best.
+PROMPT_STYLES = ("prose", "tags")
+
+# What differs in tags mode: the opening contract, the structure rule
+# (tag order instead of sentences, quality boosters allowed), and the
+# output line. Everything else (faithfulness, visuals-only, identity,
+# camera, style budget, dignity) applies to both.
+_TAGS_OPENING = (
+    "feeding an image generation model that reads short comma-separated "
+    "tags, not descriptive prose."
+)
+_TAGS_RULE_5 = (
+    "5. Tags, front-loaded: subject first (appearance, outfit, action, "
+    "body orientation, where they sit in the frame), then other characters "
+    "with their positions, then setting, then camera, light, style. Each "
+    "tag short, comma-separated, no sentences; a few quality boosters at "
+    "the end (best quality, masterpiece, highly detailed) help this model."
+)
+_TAGS_RULE_10 = (
+    "10. Output: one line of comma-separated tags, target {words} words — "
+    "approach the {tokens}-token ceiling, never over it. Reply with the "
+    "tags alone — or just SKIP. No preamble, no wrapping quotes, no "
+    "explanation."
+)
+
+
+def _apply_tags_style(text: str) -> str:
+    opening_old = ("feeding an image generation model trained on captions of "
+                   "FINISHED IMAGES, not instructions, and built for long "
+                   "descriptive prompts.")
+    rule5_old = text[text.index("5. Structure:"):text.index("6. Camera:")]
+    rule10_old = text[text.index("10. Output:"):]   # last rule, runs to the end
+    text = text.replace(opening_old, _TAGS_OPENING)
+    text = text.replace(rule5_old, _TAGS_RULE_5 + "\n")
+    text = text.replace(rule10_old, _TAGS_RULE_10)
+    return text
+
+
+def auto_img_system(word_target=None, token_cap=None, style=None) -> str:
     """The captioner's system prompt; {words} from config, {tokens} the
     selectable output ceiling (default 512; unknown values fall back).
 
     Above 512 the selection is a LENGTH choice, not just a cap — the
     word target scales with it (~1.33 tokens/word leaves headroom under
-    the ceiling). An explicit word_target stays authoritative."""
+    the ceiling). An explicit word_target stays authoritative.
+
+    style: per-session image_prompt_style — "prose" (default) or
+    "tags"; unknown values fall back to prose."""
     try:
         token_cap = int(token_cap)
     except (TypeError, ValueError):
@@ -386,7 +429,10 @@ def auto_img_system(word_target=None, token_cap=None) -> str:
         word_target = db.IMAGEGEN_CAPTION_WORDS
         if token_cap > 512:
             word_target = max(word_target, round(token_cap * 0.6))
-    return AUTO_IMG_SYSTEM.replace("{words}", str(word_target)).replace("{tokens}", str(token_cap))
+    text = AUTO_IMG_SYSTEM
+    if (style or "").strip().lower() == "tags":
+        text = _apply_tags_style(text)
+    return text.replace("{words}", str(word_target)).replace("{tokens}", str(token_cap))
 
 
 def _clip(text: str, limit: int) -> str:
@@ -471,7 +517,8 @@ def caption_session_context(session_id) -> tuple:
 
 def build_caption_messages(messages, session_id=None, characters_block=None,
                            persona_block=None, style=None, word_target=None,
-                           window=None, pov=None, token_cap=None) -> list:
+                           window=None, pov=None, token_cap=None,
+                           prompt_style=None) -> list:
     """Assemble [system, user] for the scene captioner.
 
     `window` (config caption_window) trims the chat slice; `style` maps to
@@ -503,6 +550,12 @@ def build_caption_messages(messages, session_id=None, characters_block=None,
             token_cap = (db.db_rp_get_session(session_id) or {}).get("image_token_cap")
         except Exception:
             token_cap = None
+    if prompt_style is None and session_id:
+        # same standing-setting pattern: the per-session prompt style
+        try:
+            prompt_style = (db.db_rp_get_session(session_id) or {}).get("image_prompt_style")
+        except Exception:
+            prompt_style = None
     pov = (pov or "").strip().lower()
     pov_user = pov == "user"
     window = max(1, int(window))
@@ -537,7 +590,7 @@ def build_caption_messages(messages, session_id=None, characters_block=None,
     if budget:
         parts += ["", "Style budget — use each exactly once: " + "; ".join(budget)]
     parts += ["", "Write the scene caption, or SKIP."]
-    return [{"role": "system", "content": auto_img_system(word_target, token_cap=token_cap)},
+    return [{"role": "system", "content": auto_img_system(word_target, token_cap=token_cap, style=prompt_style)},
             {"role": "user", "content": "\n".join(parts)}]
 
 

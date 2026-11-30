@@ -176,6 +176,53 @@ class TestParseCaption(unittest.TestCase):
         self.assertIsNone(imagegen.parse_caption_response(None))
 
 
+class TestPromptStyle(unittest.TestCase):
+    """Per-session image_prompt_style: prose (Krea2/MOSS-Image class) vs
+    tags (SD1.5/SDXL comma-tag style)."""
+
+    def test_default_is_prose(self):
+        sysp = imagegen.auto_img_system()
+        self.assertIn("FINISHED IMAGES", sysp)
+        self.assertIn("one paragraph", sysp)
+
+    def test_prose_explicit(self):
+        self.assertIn("one paragraph", imagegen.auto_img_system(style="prose"))
+
+    def test_tags_style(self):
+        sysp = imagegen.auto_img_system(style="tags")
+        self.assertIn("comma-separated", sysp)
+        self.assertNotIn("one paragraph", sysp)
+        self.assertNotIn("FINISHED IMAGES", sysp)
+
+    def test_tags_keeps_the_ceiling_phrase_for_the_probe(self):
+        self.assertIn("the 512-token ceiling", imagegen.auto_img_system(style="tags"))
+
+    def test_tags_allows_quality_boosters_prose_bans_them(self):
+        self.assertIn("best quality", imagegen.auto_img_system(style="tags"))
+        self.assertIn("banned", imagegen.auto_img_system(style="prose"))
+
+    def test_unknown_style_falls_back_to_prose(self):
+        self.assertIn("one paragraph", imagegen.auto_img_system(style="yaml"))
+
+    def test_tags_stays_compact(self):
+        self.assertLess(len(imagegen.auto_img_system(style="tags").split()), 420)
+
+    def test_caption_messages_pass_the_style(self):
+        msgs = imagegen.build_caption_messages([{"role": "user", "content": "hi"}],
+                                              prompt_style="tags")
+        self.assertIn("comma-separated", msgs[0]["content"])
+
+    def test_caption_messages_read_style_from_the_session(self):
+        real = imagegen.db.db_rp_get_session
+        imagegen.db.db_rp_get_session = lambda sid: {"image_prompt_style": "tags"}
+        try:
+            msgs = imagegen.build_caption_messages(
+                [{"role": "user", "content": "hi"}], session_id=7)
+        finally:
+            imagegen.db.db_rp_get_session = real
+        self.assertIn("comma-separated", msgs[0]["content"])
+
+
 if __name__ == "__main__":
     unittest.main()
 

@@ -1411,6 +1411,10 @@ header .status.connected { color:var(--green); }
           <option value="2048">Tokens: 2048</option>
           <option value="4096">Tokens: 4096</option>
         </select>
+        <select id="genSceneStyle" onchange="rpUpdateSetting('image_prompt_style', this.value)" title="Prompt style: prose for modern caption-trained models (Krea2/MOSS-Image), tags for SD1.5/SDXL" style="font-size:12px;padding:4px 8px;border-radius:4px;border:1px solid var(--border);background:var(--surface2);color:var(--text)">
+          <option value="prose">Style: Prose</option>
+          <option value="tags">Style: Tags (SD1.5/SDXL)</option>
+        </select>
         <button class="btn-reset" id="genSceneAutogenBtn" onclick="doAutogenPrompt()" style="font-size:12px;padding:6px 12px">✨ Autogen</button>
         <button class="btn-reset" onclick="autoFillGenScenePrompt()" style="font-size:12px;padding:6px 12px">↻ Auto-fill</button>
         <button class="btn-send" id="genSceneBtn" onclick="doGenerateScene()" style="font-size:13px;padding:8px 20px">Generate</button>

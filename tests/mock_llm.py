@@ -142,7 +142,9 @@ async def chat_completions(request: Request):
         _habit = "HABIT-OK" if "usual look:" in _user_all else "HABIT-NO"
         # the ceiling reads "the NNNN-token ceiling" (rule 10)
         _cap = system_text.split("-token ceiling")[0].split()[-1] if "-token ceiling" in system_text else "?"
-        reply, finish, plain = f"{_pov} {_habit} TOKENS-{_cap}", "stop", True
+        # prompt style: tags mode swaps the opening contract
+        _style = "TAGS" if "comma-separated tags, not descriptive prose" in system_text else "PROSE"
+        reply, finish, plain = f"{_pov} {_habit} TOKENS-{_cap} STYLE-{_style}", "stop", True
     elif "Texting mode" in system_text:
         # PACKED: the model shoves several senders' chats into one reply —
         # the client must still split them into per-sender bubbles

@@ -30,6 +30,8 @@ function openGenerateSceneModal() {
   if (povSel) povSel.value = (typeof rpImagePov !== 'undefined' && rpImagePov) ? rpImagePov : 'auto';
   const tokSel = document.getElementById('genSceneTokens');
   if (tokSel) tokSel.value = (typeof rpImageTokenCap !== 'undefined' && rpImageTokenCap) ? rpImageTokenCap : '512';
+  const styleSel = document.getElementById('genSceneStyle');
+  if (styleSel) styleSel.value = (typeof rpImagePromptStyle !== 'undefined' && rpImagePromptStyle) ? rpImagePromptStyle : 'prose';
   doAutogenPrompt();  // prefill with a full MOSS caption (old concat is gone)
   loadWorkflowChoices();
   loadFaceModelChoices();
